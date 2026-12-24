@@ -67,6 +67,9 @@ export default function Home() {
   const [authError,setAuthError] = useState("");
   const [authBusy,setAuthBusy] = useState(false);
   const [workspaceId,setWorkspaceId] = useState("");
+  const [teamMembers,setTeamMembers] = useState<any[]>([]);
+  const [inviteEmail,setInviteEmail] = useState("");
+  const [inviteUrl,setInviteUrl] = useState("");
 
   useEffect(()=>{
     setPosts(safeLoad("flowbot-social-posts-v2",seedPosts));
@@ -97,6 +100,10 @@ export default function Home() {
     })();
     return ()=>{cancelled=true;};
   },[authStatus]);
+  useEffect(()=>{
+    if(!workspaceId)return;
+    fetch("/api/team?workspaceId="+encodeURIComponent(workspaceId)).then(r=>r.ok?r.json():null).then(d=>{if(d)setTeamMembers(d.members??[]);}).catch(()=>{});
+  },[workspaceId]);
   useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-posts-v2",JSON.stringify(posts));},[posts,loaded]);
   useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-channels-v2",JSON.stringify(channels));},[channels,loaded]);
   useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-assets-v2",JSON.stringify(assets));},[assets,loaded]);
@@ -128,6 +135,14 @@ export default function Home() {
     const apiStatus=status==="Needs approval"?"PENDING_APPROVAL":status==="Scheduled"?"SCHEDULED":status==="Published"?"PUBLISHED":"DRAFT";
     try{const response=await fetch("/api/posts/"+id,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({status:apiStatus})});if(!response.ok){const d=await response.json();throw new Error(d.error||"Could not update post.");}setPosts(current=>current.map(p=>p.id===id?{...p,status}:p));toast("Post status updated.");}
     catch(error){toast(error instanceof Error?error.message:"Could not update post.");}
+  }
+  async function inviteMember(){
+    if(!inviteEmail.trim()||!workspaceId){toast("Enter an email address.");return;}
+    try{
+      const response=await fetch("/api/team/invites",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,email:inviteEmail,role:"EDITOR"})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not create invitation.");
+      setInviteUrl(result.inviteUrl);setInviteEmail("");toast("Invite link created. Share it with the invited email address.");
+    }catch(error){toast(error instanceof Error?error.message:"Could not create invitation.");}
   }
   async function deleteAsset(id:string){try{const response=await fetch("/api/media/"+id,{method:"DELETE"});if(!response.ok)throw new Error("Could not delete media.");setAssets(current=>current.filter(x=>x.id!==id));toast("Media removed.");}catch(error){toast(error instanceof Error?error.message:"Could not delete media.");}}
   async function deleteChannel(id:string){try{const response=await fetch("/api/channels/"+id,{method:"DELETE"});if(!response.ok)throw new Error("Could not remove channel.");setChannels(current=>current.filter(x=>x.id!==id));toast("Channel removed.");}catch(error){toast(error instanceof Error?error.message:"Could not remove channel.");}}
@@ -283,7 +298,7 @@ export default function Home() {
         {active==="analytics"&&renderAnalytics()}
         {active==="ai"&&renderAI()}
         {active==="automations"&&renderPlaceholder("Publishing automations","Set up evergreen queues, RSS-to-social rules and event-triggered publishing.")}
-        {active==="team"&&renderPlaceholder("Team workspace","Invite collaborators, assign roles and configure content approvals.")}
+        {active==="team"&&<div className="panel"><div className="panel-head"><div><div className="panel-title">Team workspace</div><div className="panel-note">Invite collaborators and review workspace roles.</div></div></div><div className="toolbar"><div className="searchbox"><Users size={15}/><input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="teammate@company.com"/></div><button className="btn primary" onClick={inviteMember}>Create invite link</button></div>{inviteUrl&&<div className="integration-note"><strong>Invitation link</strong><p>{inviteUrl}</p><button className="btn small" onClick={()=>navigator.clipboard.writeText(inviteUrl).then(()=>toast("Invite link copied."))}>Copy invite link</button></div>}{teamMembers.map(m=><div className="channel-row" key={m.id}><div className="avatar">{(m.user.name||m.user.email).slice(0,2).toUpperCase()}</div><div className="channel-info"><strong>{m.user.name||m.user.email}</strong><span>{m.user.email}</span></div><span className="status">{m.role}</span></div>)}</div>}
         {active==="settings"&&renderPlaceholder("Workspace settings","Manage workspace profile, timezone, security, integrations and billing.")}
         {notice&&<div className="notice">{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
       </section>
