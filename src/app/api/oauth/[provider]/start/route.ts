@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 
 const configs:Record<string,{client:string;redirect:string;authorize:string;scopes:string[]}> = {
  meta:{client:"META_CLIENT_ID",redirect:"META_REDIRECT_URI",authorize:"https://www.facebook.com/v23.0/dialog/oauth",scopes:["pages_show_list","pages_read_engagement","pages_manage_posts","instagram_basic","instagram_content_publish","instagram_manage_comments","read_insights"]},
- linkedin:{client:"LINKEDIN_CLIENT_ID",redirect:"LINKEDIN_REDIRECT_URI",authorize:"https://www.linkedin.com/oauth/v2/authorization",scopes:["openid","profile","w_member_social","r_member_social"]},
+ linkedin:{client:"LINKEDIN_CLIENT_ID",redirect:"LINKEDIN_REDIRECT_URI",authorize:"https://www.linkedin.com/oauth/v2/authorization",scopes:["openid","profile","w_member_social"]},
 };
 export async function GET(request:Request,{params}:{params:Promise<{provider:string}>}){
  const {provider}=await params;const config=configs[provider];if(!config)return NextResponse.json({error:"Unsupported OAuth provider."},{status:404});
