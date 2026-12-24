@@ -57,6 +57,7 @@ model Workspace {
   posts       Post[]
   media       MediaAsset[]
   campaigns   Campaign[]
+  invites     WorkspaceInvite[]
 }
 
 model Membership {
@@ -196,4 +197,18 @@ model AuditEvent {
   metadata    Json?
   createdAt   DateTime @default(now())
   @@index([workspaceId, createdAt])
+}
+
+model WorkspaceInvite {
+  id          String     @id @default(cuid())
+  workspaceId String
+  email       String
+  role        MemberRole @default(EDITOR)
+  tokenHash   String     @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime   @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, email])
+  @@index([expiresAt])
 }
