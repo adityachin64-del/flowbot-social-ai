@@ -15,6 +15,6 @@ export async function POST(request:Request){
  const parsed=input.safeParse(await request.json());if(!parsed.success)return NextResponse.json({error:"Invalid channel data"},{status:400});
  const d=parsed.data;const member=await prisma.membership.findUnique({where:{userId_workspaceId:{userId:user.id,workspaceId:d.workspaceId}}});
  if(!member||!["OWNER","ADMIN"].includes(member.role))return NextResponse.json({error:"Only workspace admins can add channels."},{status:403});
- const channel=await prisma.socialChannel.create({data:{workspaceId:d.workspaceId,provider:d.provider,name:d.name,username:d.username,providerUserId:d.providerUserId},select:{id:true,provider:true,name:true,username:true,enabled:true,createdAt:true}});
+ const channel=await prisma.socialChannel.create({data:{workspaceId:d.workspaceId,provider:d.provider,name:d.name,username:d.username,providerUserId:d.providerUserId,scopes:[]},select:{id:true,provider:true,name:true,username:true,enabled:true,createdAt:true}});
  return NextResponse.json({channel},{status:201});
 }
