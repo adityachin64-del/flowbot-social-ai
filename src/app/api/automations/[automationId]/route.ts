@@ -9,7 +9,9 @@ export async function PATCH(request:Request,{params}:{params:Promise<{automation
  const {automationId}=await params;const parsed=input.safeParse(await request.json());if(!parsed.success)return NextResponse.json({error:"Invalid automation"},{status:400});
  const item=await prisma.socialAutomation.findUnique({where:{id:automationId}});if(!item)return NextResponse.json({error:"Automation not found"},{status:404});
  const member=await prisma.membership.findUnique({where:{userId_workspaceId:{userId:user.id,workspaceId:item.workspaceId}}});if(!member||!["OWNER","ADMIN","EDITOR"].includes(member.role))return NextResponse.json({error:"Not allowed"},{status:403});
- const automation=await prisma.socialAutomation.update({where:{id:automationId},data:{...parsed.data,...(parsed.data.config ? {config:parsed.data.config as Prisma.InputJsonValue} : {})}});return NextResponse.json({automation});
+ const {config,...fields}=parsed.data;
+ const data:Prisma.SocialAutomationUpdateInput={...fields,...(config!==undefined?{config:config as unknown as Prisma.InputJsonValue}:{})};
+ const automation=await prisma.socialAutomation.update({where:{id:automationId},data});return NextResponse.json({automation});
 }
 export async function DELETE(_request:Request,{params}:{params:Promise<{automationId:string}>}){
  const user=await getAuthUser();if(!user)return NextResponse.json({error:"Unauthenticated"},{status:401});
