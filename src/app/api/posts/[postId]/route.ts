@@ -14,7 +14,11 @@ export async function PATCH(request:Request,{params}:{params:Promise<{postId:str
  if(data.status==="SCHEDULED"&&(!date||date<=new Date()))return NextResponse.json({error:"Choose a future schedule time."},{status:400});
  const updated=await prisma.$transaction(async tx=>{
   const value=await tx.post.update({where:{id:postId},data:{body:data.body,title:data.title,status:data.status,scheduledAt:date}});
-  if(data.status==="SCHEDULED"&&date){await tx.publishJob.upsert({where:{id:postId},create:{id:postId,postId,runAt:date},update:{status:"PENDING",runAt:date,attempts:0,lastError:null}});}
+  if(data.status==="SCHEDULED"&&date){
+   const existing=await tx.publishJob.findFirst({where:{postId}});
+   if(existing) await tx.publishJob.update({where:{id:existing.id},data:{status:"PENDING",runAt:date,attempts:0,lastError:null,lockedAt:null,completedAt:null}});
+   else await tx.publishJob.create({data:{postId,runAt:date}});
+  }
   if(data.status==="CANCELLED")await tx.publishJob.updateMany({where:{postId,status:{in:["PENDING","PROCESSING"]}},data:{status:"CANCELLED"}});
   return value;
  });
