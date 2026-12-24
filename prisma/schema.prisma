@@ -112,6 +112,7 @@ model Post {
   creatorId    String?
   title        String?
   body         String     @default("")
+  mediaUrls    String[]   @default([])
   status       PostStatus @default(DRAFT)
   scheduledAt  DateTime?
   publishedAt  DateTime?
