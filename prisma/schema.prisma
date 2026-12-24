@@ -1,0 +1,198 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  EDITOR
+  APPROVER
+  VIEWER
+}
+
+enum PostStatus {
+  DRAFT
+  PENDING_APPROVAL
+  SCHEDULED
+  QUEUED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  memberships  Membership[]
+  createdPosts Post[]   @relation("PostCreator")
+}
+
+model Workspace {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  timezone    String       @default("Asia/Kolkata")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+  channels    SocialChannel[]
+  posts       Post[]
+  media       MediaAsset[]
+  campaigns   Campaign[]
+}
+
+model Membership {
+  id          String     @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        MemberRole @default(EDITOR)
+  createdAt   DateTime   @default(now())
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@unique([userId, workspaceId])
+  @@index([workspaceId, role])
+}
+
+model SocialChannel {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  provider       String
+  providerUserId String?
+  name           String
+  username       String?
+  avatarUrl      String?
+  accessToken    String?
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  scopes         String[]
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  postTargets    PostTarget[]
+  @@index([workspaceId, provider])
+}
+
+model Post {
+  id           String     @id @default(cuid())
+  workspaceId  String
+  creatorId    String?
+  title        String?
+  body         String     @default("")
+  status       PostStatus @default(DRAFT)
+  scheduledAt  DateTime?
+  publishedAt  DateTime?
+  timezone     String     @default("Asia/Kolkata")
+  campaignId   String?
+  errorMessage String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  workspace    Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator      User?      @relation("PostCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  targets      PostTarget[]
+  jobs         PublishJob[]
+  campaign     Campaign?  @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  @@index([workspaceId, status, scheduledAt])
+  @@index([workspaceId, createdAt])
+}
+
+model PostTarget {
+  id             String        @id @default(cuid())
+  postId         String
+  channelId      String
+  bodyOverride   String?
+  providerPostId String?
+  status         PostStatus    @default(DRAFT)
+  publishedAt    DateTime?
+  errorMessage   String?
+  post           Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  channel        SocialChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  @@unique([postId, channelId])
+  @@index([channelId, status])
+}
+
+model PublishJob {
+  id           String    @id @default(cuid())
+  postId       String
+  status       JobStatus @default(PENDING)
+  runAt        DateTime
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(5)
+  lockedAt     DateTime?
+  lastError    String?
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  post         Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  @@index([status, runAt])
+}
+
+model MediaAsset {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String
+  publicUrl    String?
+  width        Int?
+  height       Int?
+  durationSecs Float?
+  createdAt    DateTime @default(now())
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, createdAt])
+}
+
+model Campaign {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  color       String   @default("#64748b")
+  startsAt    DateTime?
+  endsAt      DateTime?
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  posts       Post[]
+  @@index([workspaceId, startsAt])
+}
+
+model WebhookEndpoint {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  url          String
+  secretHash   String
+  eventTypes   String[]
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  @@index([workspaceId, enabled])
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  workspaceId String
+  actorId     String?
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  @@index([workspaceId, createdAt])
+}
