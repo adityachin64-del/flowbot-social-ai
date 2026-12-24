@@ -11,7 +11,10 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
-    "worker": "tsx scripts/worker.ts"
+    "worker": "tsx scripts/worker.ts",
+    "rss-worker": "tsx scripts/rss-worker.ts",
+    "provider-sync-worker": "tsx scripts/provider-sync-worker.ts",
+    "evergreen-worker": "tsx scripts/evergreen-worker.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
@@ -23,7 +26,8 @@
     "bcryptjs": "^3.0.2",
     "jose": "^6.1.0",
     "@aws-sdk/client-s3": "^3.900.0",
-    "@aws-sdk/s3-request-presigner": "^3.900.0"
+    "@aws-sdk/s3-request-presigner": "^3.900.0",
+    "fast-xml-parser": "^5.2.5"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

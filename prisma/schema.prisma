@@ -43,6 +43,12 @@ model User {
   updatedAt    DateTime @updatedAt
   memberships  Membership[]
   createdPosts Post[]   @relation("PostCreator")
+  requestedApprovals ApprovalRequest[] @relation("ApprovalRequester")
+  decidedApprovals ApprovalRequest[] @relation("ApprovalDecider")
+  approvalComments ApprovalComment[]
+  assignedComments SocialComment[] @relation("CommentAssignee")
+  inboxNotes InboxNote[]
+  automationsCreated SocialAutomation[]
 }
 
 model Workspace {
@@ -58,6 +64,11 @@ model Workspace {
   media       MediaAsset[]
   campaigns   Campaign[]
   invites     WorkspaceInvite[]
+  approvals   ApprovalRequest[]
+  metrics     SocialMetric[]
+  comments    SocialComment[]
+  automations SocialAutomation[]
+  rssFeeds    RssFeed[]
 }
 
 model Membership {
@@ -89,6 +100,8 @@ model SocialChannel {
   updatedAt      DateTime @updatedAt
   workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   postTargets    PostTarget[]
+  metrics        SocialMetric[]
+  comments       SocialComment[]
   @@unique([workspaceId, provider, providerUserId])
   @@index([workspaceId, provider])
 }
@@ -99,6 +112,7 @@ model Post {
   creatorId    String?
   title        String?
   body         String     @default("")
+  mediaUrls    String[]   @default([])
   status       PostStatus @default(DRAFT)
   scheduledAt  DateTime?
   publishedAt  DateTime?
@@ -111,6 +125,7 @@ model Post {
   creator      User?      @relation("PostCreator", fields: [creatorId], references: [id], onDelete: SetNull)
   targets      PostTarget[]
   jobs         PublishJob[]
+  approval     ApprovalRequest?
   campaign     Campaign?  @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   @@index([workspaceId, status, scheduledAt])
   @@index([workspaceId, createdAt])
@@ -211,4 +226,154 @@ model WorkspaceInvite {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   @@index([workspaceId, email])
   @@index([expiresAt])
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum InboxCommentStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  HIDDEN
+}
+
+enum AutomationType {
+  RSS
+  EVERGREEN
+}
+
+model ApprovalRequest {
+  id            String         @id @default(cuid())
+  workspaceId   String
+  postId        String         @unique
+  requestedById String
+  decidedById   String?
+  status        ApprovalStatus @default(PENDING)
+  note          String?
+  decidedAt     DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  post          Post            @relation(fields: [postId], references: [id], onDelete: Cascade)
+  requestedBy   User            @relation("ApprovalRequester", fields: [requestedById], references: [id])
+  decidedBy     User?           @relation("ApprovalDecider", fields: [decidedById], references: [id])
+  comments      ApprovalComment[]
+  @@index([workspaceId, status, createdAt])
+}
+
+model ApprovalComment {
+  id         String          @id @default(cuid())
+  approvalId String
+  authorId   String
+  body       String
+  createdAt  DateTime        @default(now())
+  approval   ApprovalRequest @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  author     User            @relation(fields: [authorId], references: [id])
+  @@index([approvalId, createdAt])
+}
+
+model SocialMetric {
+  id          String        @id @default(cuid())
+  workspaceId String
+  channelId   String
+  capturedAt  DateTime
+  followers   Int?
+  impressions Int?
+  reach       Int?
+  likes       Int?
+  comments    Int?
+  shares      Int?
+  clicks      Int?
+  raw         Json?
+  createdAt   DateTime      @default(now())
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channel     SocialChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, capturedAt])
+  @@index([channelId, capturedAt])
+}
+
+model SocialComment {
+  id                String             @id @default(cuid())
+  workspaceId       String
+  channelId         String
+  providerCommentId String
+  providerPostId    String?
+  authorName        String
+  authorHandle      String?
+  body              String
+  permalink         String?
+  publishedAt       DateTime
+  status            InboxCommentStatus @default(OPEN)
+  assignedToId      String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  workspace         Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channel           SocialChannel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  assignedTo        User?              @relation("CommentAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  notes             InboxNote[]
+  @@unique([channelId, providerCommentId])
+  @@index([workspaceId, status, publishedAt])
+}
+
+model InboxNote {
+  id        String        @id @default(cuid())
+  commentId String
+  authorId  String
+  body      String
+  createdAt DateTime      @default(now())
+  comment   SocialComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  author    User          @relation(fields: [authorId], references: [id])
+  @@index([commentId, createdAt])
+}
+
+model SocialAutomation {
+  id          String         @id @default(cuid())
+  workspaceId String
+  createdById String
+  name        String
+  type        AutomationType
+  config      Json
+  enabled     Boolean        @default(true)
+  lastRunAt   DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User            @relation(fields: [createdById], references: [id])
+  feeds       RssFeed[]
+  @@index([workspaceId, enabled, type])
+}
+
+model RssFeed {
+  id            String            @id @default(cuid())
+  workspaceId   String
+  automationId  String?
+  url           String
+  etag          String?
+  lastModified  String?
+  lastFetchedAt DateTime?
+  enabled       Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  automation    SocialAutomation? @relation(fields: [automationId], references: [id], onDelete: SetNull)
+  items         RssFeedItem[]
+  @@index([workspaceId, enabled])
+}
+
+model RssFeedItem {
+  id          String   @id @default(cuid())
+  feedId      String
+  guid        String
+  title       String
+  url         String
+  summary     String?
+  publishedAt DateTime?
+  processedAt DateTime?
+  createdAt   DateTime @default(now())
+  feed        RssFeed  @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  @@unique([feedId, guid])
+  @@index([feedId, processedAt])
 }

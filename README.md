@@ -67,3 +67,19 @@ See [.env.example](.env.example), [X OAuth setup](docs/x-oauth-setup.md) and [se
 - [API reference](docs/api.md)
 - [Postiz public research notes](docs/postiz-research.md)
 - [Roadmap](docs/roadmap.md)
+
+
+## Additional social workflows
+
+The social suite now includes Meta, LinkedIn, TikTok, YouTube and Threads OAuth entry points; provider publishing adapters; approval requests and review comments; a normalized analytics view; a unified inbox; RSS-to-draft and evergreen scheduling workers.
+
+Run the persistent processes separately:
+
+- `npm run worker` — scheduled publishing.
+- `npm run provider-sync-worker` — Meta/Threads comment and Meta insight collection.
+- `npm run rss-worker` — RSS polling and draft generation.
+- `npm run evergreen-worker` — recurring evergreen post scheduling.
+
+Configure each provider's OAuth app and exact callback URL from `.env.example`. The OAuth app must have the required scopes and production approval. Run `npx prisma db push` (or a reviewed migration) after deploying the schema changes.
+
+Platform coverage is not identical: Meta/Threads inbox and Meta insights have collectors; LinkedIn/X/TikTok/YouTube analytics and LinkedIn/X comments are not yet ingested. Instagram currently supports image posts; TikTok and YouTube need public HTTPS video URLs. YouTube uploads are private by default in this worker version.
