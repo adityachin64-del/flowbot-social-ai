@@ -24,12 +24,9 @@ export async function GET(request:Request){
   if(!profileResponse.ok)throw new Error("X profile lookup failed");
   const profile=await profileResponse.json() as {data:{id:string;name:string;username:string;profile_image_url?:string}};
   await prisma.socialChannel.upsert({
-   where:{id:""},create:{workspaceId,provider:"x",providerUserId:profile.data.id,name:profile.data.name,username:profile.data.username,avatarUrl:profile.data.profile_image_url,accessToken:encryptSecret(token.access_token),refreshToken:token.refresh_token?encryptSecret(token.refresh_token):null,tokenExpiresAt:token.expires_in?new Date(Date.now()+token.expires_in*1000):null,scopes:token.scope?.split(" ")??[]},
-   update:{}
-  }).catch(async()=>{
-   const existing=await prisma.socialChannel.findFirst({where:{workspaceId,provider:"x",providerUserId:profile.data.id}});
-   if(existing)return prisma.socialChannel.update({where:{id:existing.id},data:{name:profile.data.name,username:profile.data.username,avatarUrl:profile.data.profile_image_url,accessToken:encryptSecret(token.access_token),refreshToken:token.refresh_token?encryptSecret(token.refresh_token):existing.refreshToken,tokenExpiresAt:token.expires_in?new Date(Date.now()+token.expires_in*1000):null,scopes:token.scope?.split(" ")??[]}});
-   return prisma.socialChannel.create({data:{workspaceId,provider:"x",providerUserId:profile.data.id,name:profile.data.name,username:profile.data.username,avatarUrl:profile.data.profile_image_url,accessToken:encryptSecret(token.access_token),refreshToken:token.refresh_token?encryptSecret(token.refresh_token):null,tokenExpiresAt:token.expires_in?new Date(Date.now()+token.expires_in*1000):null,scopes:token.scope?.split(" ")??[]}});
+   where:{workspaceId_provider_providerUserId:{workspaceId,provider:"x",providerUserId:profile.data.id}},
+   create:{workspaceId,provider:"x",providerUserId:profile.data.id,name:profile.data.name,username:profile.data.username,avatarUrl:profile.data.profile_image_url,accessToken:encryptSecret(token.access_token),refreshToken:token.refresh_token?encryptSecret(token.refresh_token):null,tokenExpiresAt:token.expires_in?new Date(Date.now()+token.expires_in*1000):null,scopes:token.scope?.split(" ")??[]},
+   update:{name:profile.data.name,username:profile.data.username,avatarUrl:profile.data.profile_image_url,accessToken:encryptSecret(token.access_token),refreshToken:token.refresh_token?encryptSecret(token.refresh_token):undefined,tokenExpiresAt:token.expires_in?new Date(Date.now()+token.expires_in*1000):null,scopes:token.scope?.split(" ")??[],enabled:true}
   });
   clear();return NextResponse.redirect(new URL("/?oauth=x_connected",request.url));
  }catch{clear();return NextResponse.redirect(new URL("/?oauth=x_failed",request.url));}
