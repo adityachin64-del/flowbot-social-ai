@@ -86,7 +86,8 @@ export default function Home() {
         const [pr,cr,chr,mr]=await Promise.all([
           fetch("/api/posts?workspaceId="+encodeURIComponent(ws.id)),
           fetch("/api/campaigns?workspaceId="+encodeURIComponent(ws.id)),
-          fetch("/api/channels?workspaceId="+encodeURIComponent(ws.id)),\n          fetch("/api/media?workspaceId="+encodeURIComponent(ws.id))
+          fetch("/api/channels?workspaceId="+encodeURIComponent(ws.id)),
+          fetch("/api/media?workspaceId="+encodeURIComponent(ws.id))
         ]);
         if(pr.ok){const d=await pr.json();setPosts((d.posts??[]).map((p:any)=>({id:p.id,body:p.body,channel:p.targets?.[0]?.channel?.name??"Unassigned",status:({DRAFT:"Draft",PENDING_APPROVAL:"Needs approval",SCHEDULED:"Scheduled",QUEUED:"Scheduled",PUBLISHING:"Scheduled",PUBLISHED:"Published",FAILED:"Failed",CANCELLED:"Failed"} as Record<string,Status>)[p.status]??"Draft",scheduledAt:p.scheduledAt??"",createdAt:new Date(p.createdAt).getTime(),campaign:p.campaign?.name}))); }
         if(cr.ok){const d=await cr.json();setCampaigns((d.campaigns??[]).map((x:any)=>({id:x.id,name:x.name,goal:"Campaign",start:x.startsAt??"",end:x.endsAt??"",color:x.color})));}
@@ -238,7 +239,7 @@ export default function Home() {
     <div className="calendar-grid">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=><div className="calendar-weekday" key={d}>{d}</div>)}{monthDays.map((d,i)=><div className={"calendar-day "+(!isSameMonth(d)?"muted-day":"")} key={i}><span>{d.getDate()}</span>{postsForDay(d).slice(0,2).map(p=><button className="calendar-event" key={p.id} title={p.body} onClick={()=>{setActive("posts");setQuery(p.body.slice(0,20));}}>{p.channel}: {p.body.slice(0,22)}</button>)}</div>)}</div>
   </div>;
 
-  const renderMedia=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Media library</div><div className="panel-note">Keep creative assets together. Demo storage is limited to this browser.</div></div><label className="btn primary upload-btn"><Upload size={14}/> Upload files<input type="file" accept="image/*,video/*" multiple onChange={uploadFiles}/></label></div>
+  const renderMedia=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Media library</div><div className="panel-note">Keep creative assets together. Demo storage is limited to your workspace storage.</div></div><label className="btn primary upload-btn"><Upload size={14}/> Upload files<input type="file" accept="image/*,video/*" multiple onChange={uploadFiles}/></label></div>
     <div className="media-grid">{assets.map(a=><div className="media-card" key={a.id}><div className="media-preview">{a.type.startsWith("image/")?<img src={a.dataUrl} alt={a.name}/>:<video src={a.dataUrl} controls/>}</div><div className="media-meta"><strong title={a.name}>{a.name}</strong><span>{fmtSize(a.size)}</span></div><button className="icon-btn danger" onClick={()=>setAssets(current=>current.filter(x=>x.id!==a.id))}><Trash2 size={14}/></button></div>)}</div>
     {!assets.length&&<div className="empty"><ImageIcon size={28}/><p>Your media library is empty.</p><span>Upload images or videos up to 5 MB for this local prototype.</span></div>}
   </div>;
@@ -249,7 +250,7 @@ export default function Home() {
   </div>;
 
   const renderChannels=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Social accounts</div><div className="panel-note">Add account profiles now; secure provider OAuth connections are a separate integration step.</div></div><button className="btn primary" onClick={()=>setChannelModal(true)}><Plus size={14}/> Add account</button></div>
-    {channels.map(c=><div className="channel-row" key={c.id}><div className="channel-logo">{channelIcon(c.name)}</div><div className="channel-info"><strong>{c.name}</strong><span>{c.handle}</span></div><span className={c.connected?"connected":"not-connected"}>{c.connected?"Connected":"OAuth not configured"}</span><button className="btn small" onClick={()=>toast("Connect "+c.name+" by configuring its official OAuth app credentials.")}>Connect</button><button className="icon-btn danger" onClick={()=>setChannels(current=>current.filter(x=>x.id!==c.id))}><Trash2 size={15}/></button></div>)}
+    {channels.map(c=><div className="channel-row" key={c.id}><div className="channel-logo">{channelIcon(c.name)}</div><div className="channel-info"><strong>{c.name}</strong><span>{c.handle}</span></div><span className={c.connected?"connected":"not-connected"}>{c.connected?"Connected":"OAuth not configured"}</span><button className="btn small" onClick={()=>c.name==="X"&&workspaceId?(window.location.href="/api/oauth/x/start?workspaceId="+encodeURIComponent(workspaceId)):toast("OAuth for "+c.name+" is not configured yet.")}>Connect</button><button className="icon-btn danger" onClick={()=>setChannels(current=>current.filter(x=>x.id!==c.id))}><Trash2 size={15}/></button></div>)}
     <div className="integration-note"><strong>Platform integration status</strong><p>Profiles added here are not authenticated accounts. No posts are sent to Instagram, Facebook, LinkedIn, X, YouTube or TikTok until official OAuth and publishing adapters are configured.</p></div>
   </div>;
 
