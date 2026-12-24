@@ -19,7 +19,7 @@ openssl rand -hex 32
 - Workspace membership checks on post and campaign endpoints.
 - Password hashing with bcrypt.
 - AES-256-GCM helper for provider credentials. Do not store plaintext OAuth tokens.
-- Worker claim endpoint protected by a separate bearer secret.
+- Background worker claims jobs directly from PostgreSQL; keep it on a private worker host and protect its runtime environment.
 
 ## Before production
 - Add email verification, password reset, MFA/passkeys, login throttling and account recovery.
