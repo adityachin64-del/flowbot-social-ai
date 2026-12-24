@@ -23,7 +23,8 @@
     "bcryptjs": "^3.0.2",
     "jose": "^6.1.0",
     "@aws-sdk/client-s3": "^3.900.0",
-    "@aws-sdk/s3-request-presigner": "^3.900.0"
+    "@aws-sdk/s3-request-presigner": "^3.900.0",
+    "fast-xml-parser": "^5.2.5"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
