@@ -77,6 +77,7 @@ export default function Home() {
   const [rssFeeds,setRssFeeds] = useState<any[]>([]);
   const [automationName,setAutomationName] = useState("RSS publishing");
   const [rssUrl,setRssUrl] = useState("");
+  const [mediaUrl,setMediaUrl] = useState("");
 
   useEffect(()=>{
     setPosts(safeLoad("flowbot-social-posts-v2",seedPosts));
@@ -155,11 +156,11 @@ export default function Home() {
     try{
       const selected=channels.find(c=>c.name===channel);
       if(status==="Scheduled"&&(!selected||!selected.connected||selected.name!=="X")){toast("Connect an X account before scheduling a live post. Other providers are not enabled yet.");return;}
-      const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
+      const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],mediaUrls:mediaUrl.trim()?[mediaUrl.trim()]:[],scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not save post.");
       const p=result.post;
       setPosts(current=>[{id:p.id,body:p.body,channel,status,scheduledAt:p.scheduledAt??"",createdAt:Date.now(),campaign:campaigns.find(x=>x.id===campaign)?.name},...current]);
-      setBody("");setScheduledAt("");setCampaign("");setComposer(false);toast(status==="Scheduled"?"Post saved to the database schedule.":"Draft saved to your workspace.");
+      setBody("");setMediaUrl("");setScheduledAt("");setCampaign("");setComposer(false);toast(status==="Scheduled"?"Post saved to the database schedule.":"Draft saved to your workspace.");
     }catch(error){toast(error instanceof Error?error.message:"Could not save post.");}
   }
   async function changeStatus(id:string,status:Status){
@@ -359,7 +360,7 @@ export default function Home() {
     {composer&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setComposer(false);}}><div className="modal"><div className="modal-top"><div><h2>Create a post</h2><div className="sub">Write content and save it as a draft or schedule it.</div></div><button className="icon-btn" onClick={()=>setComposer(false)}><X size={17}/></button></div>
       <label className="field-label">Social channel</label><select className="field" value={channel} onChange={e=>setChannel(e.target.value)}>{channels.map(c=><option key={c.id}>{c.name}</option>)}</select>
       <label className="field-label">Post content</label><textarea className="field" placeholder="What would you like to share?" value={body} onChange={e=>setBody(e.target.value)}/><div className="char-count">{body.length} characters</div>
-      <label className="field-label">Campaign (optional)</label><select className="field" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">No campaign</option>{campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
+      <label className="field-label">Public media URL (required for Instagram/TikTok/YouTube)</label><input className="field" type="url" value={mediaUrl} onChange={e=>setMediaUrl(e.target.value)} placeholder="https://cdn.example.com/image-or-video.mp4"/><label className="field-label">Campaign (optional)</label><select className="field" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">No campaign</option>{campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <label className="field-label">Schedule date and time</label><input className="field" type="datetime-local" min={new Date().toISOString().slice(0,16)} value={scheduledAt} onChange={e=>setScheduledAt(e.target.value)}/>
       <div className="modal-footer"><span className="sub">Scheduled queue · provider support required</span><div style={{display:"flex",gap:8}}><button className="btn" onClick={()=>savePost("Draft")}>Save draft</button><button className="btn primary" onClick={()=>savePost("Scheduled")}><Clock3 size={14}/> Schedule</button></div></div>
     </div></div>}
