@@ -28,6 +28,25 @@ async function publishX(channel:{id:string;accessToken:string|null;refreshToken:
  const id=result?.data?.id;if(typeof id!=="string")throw new Error("X did not return a post ID.");
  return id;
 }
+
+async function publishProvider(channel:{id:string;provider:string;providerUserId:string|null;accessToken:string|null;refreshToken:string|null;tokenExpiresAt:Date|null},text:string):Promise<string>{
+ if(!channel.accessToken)throw new Error("Connected account has no access token.");
+ const token=decryptSecret(channel.accessToken);
+ if(channel.provider==="x")return publishX(channel,text);
+ if(channel.provider==="facebook"){
+  if(!channel.providerUserId)throw new Error("Facebook Page ID is missing.");
+  const response=await fetch("https://graph.facebook.com/v23.0/"+encodeURIComponent(channel.providerUserId)+"/feed",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:text,access_token:token}),signal:AbortSignal.timeout(25000)});
+  const data=await response.json().catch(()=>({}));if(!response.ok||!data.id)throw new Error("Facebook publishing failed ("+response.status+"): "+JSON.stringify(data).slice(0,400));return String(data.id);
+ }
+ if(channel.provider==="linkedin"){
+  if(!channel.providerUserId)throw new Error("LinkedIn member ID is missing.");
+  const response=await fetch("https://api.linkedin.com/rest/posts",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json","LinkedIn-Version":process.env.LINKEDIN_API_VERSION??"202601","X-Restli-Protocol-Version":"2.0.0"},body:JSON.stringify({author:"urn:li:person:"+channel.providerUserId,commentary:text,visibility:"PUBLIC",distribution:{feedDistribution:"MAIN_FEED",targetEntities:[]},lifecycleState:"PUBLISHED",isReshareDisabledByAuthor:false}),signal:AbortSignal.timeout(25000)});
+  const data=await response.json().catch(()=>({}));const id=response.headers.get("x-restli-id")??data.id;if(!response.ok||!id)throw new Error("LinkedIn publishing failed ("+response.status+"): "+JSON.stringify(data).slice(0,400));return String(id);
+ }
+ if(channel.provider==="instagram")throw new Error("Instagram publishing requires an image/video asset URL. Add media support before scheduling this post.");
+ if(channel.provider==="tiktok"||channel.provider==="youtube"||channel.provider==="threads")throw new Error(channel.provider+" requires its provider-specific media or publishing flow; text-only publishing is not supported by this worker yet.");
+ throw new Error("No publishing adapter is enabled for "+channel.provider+".");
+}
 async function processJob(jobId:string){
  const job=await prisma.publishJob.findUnique({where:{id:jobId},include:{post:{include:{targets:{include:{channel:true}}}}}});
  if(!job||job.status!=="PROCESSING")return;
