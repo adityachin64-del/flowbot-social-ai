@@ -1,46 +1,30 @@
 # Delivery roadmap
 
-This roadmap separates a usable prototype from a production social publishing service. Do not mark a milestone complete without tests and provider verification.
+## Implemented in this repository
+- [x] Standalone responsive workspace UI.
+- [x] Registration/login/logout and signed HTTP-only session cookie.
+- [x] Workspace and membership creation and lookup.
+- [x] Workspace-scoped post CRUD and campaign create/delete APIs.
+- [x] Social channel profile APIs and secure channel removal.
+- [x] S3-compatible presigned media upload, confirmation, preview and delete APIs.
+- [x] Same-origin checks for mutating API routes.
+- [x] X OAuth 2.0 PKCE account connection and encrypted token persistence.
+- [x] Text-only X publishing worker with refresh-token handling and retries.
+- [x] OpenAI-compatible AI draft endpoint.
+- [x] CI workflow, security notes, API docs and provider setup docs.
 
-## Milestone 1 — Workspace MVP (implemented in UI prototype)
-- [x] Responsive standalone workspace shell.
-- [x] Post composer, drafts, schedule metadata and post status management.
-- [x] Monthly calendar and searchable post list.
-- [x] Media library browser preview.
-- [x] Campaign grouping.
-- [x] Social profile directory.
-- [x] Local activity analytics and AI drafting workflow.
-- [x] PostgreSQL Prisma domain schema and provider/queue foundations.
-- [x] CI workflow for Prisma, TypeScript and Next build.
-
-## Milestone 2 — Production foundation (not complete)
-- [ ] Authentication with secure sessions, password reset and optional SSO.
-- [ ] Workspace-scoped authorization and role enforcement on every API.
-- [ ] Move all browser-local data to authenticated PostgreSQL APIs.
-- [ ] Database migrations, seed data, audit log coverage and integration tests.
-- [ ] Object storage for media with signed uploads, validation and cleanup.
-- [ ] Rate limits, CSRF protections, security headers and secret rotation.
-- [ ] Error tracking, structured logs, metrics and backup/restore runbook.
-
-## Milestone 3 — Publishing integrations (not complete)
-- [ ] OAuth apps, callback validation, state/PKCE where supported and token encryption.
-- [ ] Instagram/Facebook publishing adapter with Meta app review and permission checks.
-- [ ] LinkedIn, X, YouTube, TikTok and Pinterest adapters, each verified against current official APIs.
-- [ ] Provider-specific media processing, post validation and character/format limits.
-- [ ] Durable scheduled worker, retries, idempotency, dead-letter handling and per-target results.
-- [ ] Real connection health and token refresh management.
-
-## Milestone 4 — Collaboration and automation (not complete)
-- [ ] Team invitations and OWNER/ADMIN/EDITOR/APPROVER/VIEWER permissions.
-- [ ] Review workflows, comments, approval history and notifications.
-- [ ] RSS-to-social, evergreen queues and event-triggered automations.
-- [ ] Campaign planning, reusable templates and content labels.
-
-## Milestone 5 — AI and analytics (not complete)
-- [ ] Provider-backed AI captions, rewriting, platform variants and brand voice.
-- [ ] AI image/video workflow with user review before publishing.
-- [ ] Platform insights ingestion, normalized metrics and date-range reporting.
-- [ ] Post performance comparisons and exportable reports.
+## Remaining before public production
+- [ ] Complete email verification, password reset, MFA/passkeys, login throttling and account recovery.
+- [ ] Move every remaining dashboard UI action from local state to database APIs.
+- [ ] Add team invitations, role-specific review approvals, comments and notifications.
+- [ ] Implement OAuth/publishing adapters for Instagram and Facebook (Meta review required), LinkedIn (Marketing Developer Platform access may require approval), TikTok, YouTube, Threads, Pinterest, Reddit and Bluesky.
+- [ ] Implement provider-specific media uploads, formats, carousels, reels, shorts and video processing.
+- [ ] Add analytics ingestion from official platform APIs and normalized reporting.
+- [ ] Add comments and unified social inbox where provider APIs permit.
+- [ ] Add RSS automations, evergreen queue and event-triggered workflows.
+- [ ] Add webhook subscriptions and delivery/reconciliation.
+- [ ] Add integration tests, end-to-end tests, rate limits, security headers, monitoring, backups and restore tests.
+- [ ] Deploy app, PostgreSQL, object storage and persistent worker; verify production OAuth callbacks and live publishing.
 
 ## Release gate
-Production release requires successful CI, security review, database migration rehearsal, provider sandbox/live verification, and end-to-end tests for authorization and publishing. A demo status label must never be mistaken for a real platform publish result.
+A platform is not marked integrated until its OAuth app has the correct permissions, provider API calls pass against a real authorized test account, media rules are tested, publishing outcomes are reconciled and CI/E2E checks pass. UI labels and locally marked statuses must never be represented as real provider publishing.
