@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-const createInput = z.object({ workspaceId: z.string().min(1), body: z.string().max(30000), title: z.string().max(200).optional(), channelIds: z.array(z.string()).max(20).default([]), scheduledAt: z.string().datetime().optional(), campaignId: z.string().optional(), status: z.enum(["DRAFT","PENDING_APPROVAL","SCHEDULED"]).default("DRAFT") });
+const createInput = z.object({ workspaceId: z.string().min(1), body: z.string().max(30000), title: z.string().max(200).optional(), channelIds: z.array(z.string()).max(20).default([]), mediaUrls:z.array(z.string().url()).max(10).default([]), scheduledAt: z.string().datetime().optional(), campaignId: z.string().optional(), status: z.enum(["DRAFT","PENDING_APPROVAL","SCHEDULED"]).default("DRAFT") });
 export async function GET(request: Request) {
  const user=await getAuthUser();if(!user)return NextResponse.json({error:"Unauthenticated"},{status:401});
  const workspaceId=new URL(request.url).searchParams.get("workspaceId");if(!workspaceId)return NextResponse.json({error:"workspaceId is required"},{status:400});
@@ -19,7 +19,7 @@ export async function POST(request:Request){
  if(d.campaignId){const campaign=await prisma.campaign.findFirst({where:{id:d.campaignId,workspaceId:d.workspaceId}});if(!campaign)return NextResponse.json({error:"Campaign not found in this workspace"},{status:400});}
  const scheduledAt=d.scheduledAt?new Date(d.scheduledAt):null;
  if(d.status==="SCHEDULED"&&(!scheduledAt||scheduledAt<=new Date()))return NextResponse.json({error:"Scheduled posts must have a future date."},{status:400});
- const post=await prisma.post.create({data:{workspaceId:d.workspaceId,creatorId:user.id,body:d.body,title:d.title,status:d.status,scheduledAt,campaignId:d.campaignId,targets:{create:d.channelIds.map(channelId=>({channelId,status:d.status}))},...(d.status==="SCHEDULED"?{jobs:{create:{runAt:scheduledAt!}}}:{})},include:{targets:true}});
+ const post=await prisma.post.create({data:{workspaceId:d.workspaceId,creatorId:user.id,body:d.body,title:d.title,mediaUrls:d.mediaUrls,status:d.status,scheduledAt,campaignId:d.campaignId,targets:{create:d.channelIds.map(channelId=>({channelId,status:d.status}))},...(d.status==="SCHEDULED"?{jobs:{create:{runAt:scheduledAt!}}}:{})},include:{targets:true}});
  await prisma.auditEvent.create({data:{workspaceId:d.workspaceId,actorId:user.id,action:"post.created",entityType:"Post",entityId:post.id}});
  return NextResponse.json({post},{status:201});
 }
