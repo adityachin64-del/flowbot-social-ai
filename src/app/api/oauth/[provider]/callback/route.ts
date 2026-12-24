@@ -70,7 +70,7 @@ export async function GET(request:Request,{params}:{params:Promise<{provider:str
    for(const account of profile.items)await storeChannel({workspaceId,provider:"youtube",id:account.id,name:account.snippet.title,username:account.snippet.title,avatarUrl:account.snippet.thumbnails?.default?.url,accessToken,refreshToken:token.refresh_token,expiresIn,scopes:(token.scope??"").split(" ").filter(Boolean)});
   }else{
    const longUrl=new URL("https://graph.threads.net/access_token");longUrl.searchParams.set("grant_type","th_exchange_token");longUrl.searchParams.set("client_secret",clientSecret);longUrl.searchParams.set("access_token",accessToken);const longResponse=await fetch(longUrl,{signal:AbortSignal.timeout(20000)});const longToken=await longResponse.json().catch(()=>({})) as {access_token?:string;expires_in?:number};if(longResponse.ok&&longToken.access_token){token.access_token=longToken.access_token;token.expires_in=longToken.expires_in;}
-   const response=await fetch("https://graph.threads.net/v1.0/me?fields=id,username&access_token="+encodeURIComponent(accessToken),{signal:AbortSignal.timeout(15000)});
+   const response=await fetch("https://graph.threads.net/v1.0/me?fields=id,username&access_token="+encodeURIComponent(token.access_token),{signal:AbortSignal.timeout(15000)});
    const profile=await response.json().catch(()=>({})) as {id?:string;username?:string};
    if(!response.ok||!profile.id)throw new Error("Threads profile lookup failed.");
    await storeChannel({workspaceId,provider:"threads",id:profile.id,name:profile.username??"Threads account",username:profile.username,accessToken:token.access_token,expiresIn:token.expires_in,scopes:(token.scope??"").split(",").filter(Boolean)});
