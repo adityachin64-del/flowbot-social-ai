@@ -13,7 +13,8 @@
     "db:migrate": "prisma migrate dev",
     "worker": "tsx scripts/worker.ts",
     "rss-worker": "tsx scripts/rss-worker.ts",
-    "provider-sync-worker": "tsx scripts/provider-sync-worker.ts"
+    "provider-sync-worker": "tsx scripts/provider-sync-worker.ts",
+    "evergreen-worker": "tsx scripts/evergreen-worker.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
