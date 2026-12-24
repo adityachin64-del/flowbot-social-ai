@@ -14,7 +14,7 @@ export async function POST(request:Request){
  try{
   const {client,bucket}=getStorage();const ext=d.fileName.split(".").pop()?.replace(/[^a-z0-9]/gi,"").toLowerCase()||"bin";
   const key=`workspaces/${d.workspaceId}/media/${randomUUID()}.${ext}`;
-  const command=new PutObjectCommand({Bucket:bucket,Key:key,ContentType:d.mimeType,ContentLength:d.sizeBytes});
+  const command=new PutObjectCommand({Bucket:bucket,Key:key,ContentType:d.mimeType});
   const uploadUrl=await getSignedUrl(client,command,{expiresIn:300});
   return NextResponse.json({uploadUrl,key,expiresIn:300,requiredHeaders:{"content-type":d.mimeType}});
  }catch{return NextResponse.json({error:"Object storage is not configured or unavailable."},{status:503});}
