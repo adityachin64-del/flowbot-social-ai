@@ -28,6 +28,6 @@ All application endpoints are same-origin JSON APIs. Except health, all endpoint
 
 ## Operations
 - `GET /api/health`: database connectivity check.
-- `POST /api/worker/claim`: internal worker-only claim operation; requires `Authorization: Bearer WORKER_SECRET`.
+- The standalone background worker claims due jobs directly from PostgreSQL using row locks; it is not exposed as a public API route.
 
 Every workspace-scoped API must verify membership server-side. Never accept workspace IDs as proof of access.
