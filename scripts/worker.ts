@@ -33,7 +33,7 @@ async function getProviderAccessToken(channel:{id:string;provider:string;accessT
  if(!channel.accessToken)throw new Error("Connected account has no access token.");
  const current=decryptSecret(channel.accessToken);
  if(!channel.tokenExpiresAt||channel.tokenExpiresAt.getTime()>Date.now()+5*60_000)return current;
- if(channel.provider==="meta"||channel.provider==="facebook"||channel.provider==="instagram")throw new Error("Meta Page token expired. Reconnect the Meta account.");
+ if(["facebook","instagram"].includes(channel.provider))throw new Error("Meta Page token expired. Reconnect the Meta account.");
  if(channel.provider==="linkedin"&&!channel.refreshToken)throw new Error("LinkedIn token expired. Reconnect the account.");
  const clientId=process.env[channel.provider==="tiktok"?"TIKTOK_CLIENT_KEY":channel.provider==="youtube"?"GOOGLE_CLIENT_ID":channel.provider==="threads"?"THREADS_CLIENT_ID":"LINKEDIN_CLIENT_ID"];
  const clientSecret=process.env[channel.provider==="tiktok"?"TIKTOK_CLIENT_SECRET":channel.provider==="youtube"?"GOOGLE_CLIENT_SECRET":channel.provider==="threads"?"THREADS_CLIENT_SECRET":"LINKEDIN_CLIENT_SECRET"];
@@ -56,19 +56,58 @@ async function getProviderAccessToken(channel:{id:string;provider:string;accessT
 async function publishProvider(channel:{id:string;provider:string;providerUserId:string|null;accessToken:string|null;refreshToken:string|null;tokenExpiresAt:Date|null},text:string,mediaUrls:string[]=[]):Promise<string>{
  if(channel.provider==="x")return publishX(channel,text);
  const token=await getProviderAccessToken(channel);
- if(channel.provider==="x")return publishX(channel,text);
  if(channel.provider==="facebook"){
   if(!channel.providerUserId)throw new Error("Facebook Page ID is missing.");
-  const response=await fetch("https://graph.facebook.com/v23.0/"+encodeURIComponent(channel.providerUserId)+"/feed",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:text,access_token:token}),signal:AbortSignal.timeout(25000)});
+  const response=await fetch("https://graph.facebook.com/"+(process.env.META_GRAPH_VERSION??"v23.0")+"/"+encodeURIComponent(channel.providerUserId)+"/feed",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:text,access_token:token}),signal:AbortSignal.timeout(30000)});
   const data=await response.json().catch(()=>({}));if(!response.ok||!data.id)throw new Error("Facebook publishing failed ("+response.status+"): "+JSON.stringify(data).slice(0,400));return String(data.id);
  }
  if(channel.provider==="linkedin"){
   if(!channel.providerUserId)throw new Error("LinkedIn member ID is missing.");
-  const response=await fetch("https://api.linkedin.com/rest/posts",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json","LinkedIn-Version":process.env.LINKEDIN_API_VERSION??"202601","X-Restli-Protocol-Version":"2.0.0"},body:JSON.stringify({author:"urn:li:person:"+channel.providerUserId,commentary:text,visibility:"PUBLIC",distribution:{feedDistribution:"MAIN_FEED",targetEntities:[]},lifecycleState:"PUBLISHED",isReshareDisabledByAuthor:false}),signal:AbortSignal.timeout(25000)});
+  const response=await fetch("https://api.linkedin.com/rest/posts",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json","LinkedIn-Version":process.env.LINKEDIN_API_VERSION??"202601","X-Restli-Protocol-Version":"2.0.0"},body:JSON.stringify({author:"urn:li:person:"+channel.providerUserId,commentary:text,visibility:"PUBLIC",distribution:{feedDistribution:"MAIN_FEED",targetEntities:[]},lifecycleState:"PUBLISHED",isReshareDisabledByAuthor:false}),signal:AbortSignal.timeout(30000)});
   const data=await response.json().catch(()=>({}));const id=response.headers.get("x-restli-id")??data.id;if(!response.ok||!id)throw new Error("LinkedIn publishing failed ("+response.status+"): "+JSON.stringify(data).slice(0,400));return String(id);
  }
- if(channel.provider==="instagram")throw new Error("Instagram publishing requires an image/video asset URL. Add media support before scheduling this post.");
- if(channel.provider==="tiktok"||channel.provider==="youtube"||channel.provider==="threads")throw new Error(channel.provider+" requires its provider-specific media or publishing flow; text-only publishing is not supported by this worker yet.");
+ if(channel.provider==="instagram"){
+  if(!channel.providerUserId)throw new Error("Instagram professional account ID is missing.");
+  const imageUrl=mediaUrls.find(url=>/^https:\/\//i.test(url));if(!imageUrl)throw new Error("Instagram posts require a publicly accessible HTTPS image URL.");
+  const graph="https://graph.facebook.com/"+(process.env.META_GRAPH_VERSION??"v23.0");
+  const create=await fetch(graph+"/"+encodeURIComponent(channel.providerUserId)+"/media",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({image_url:imageUrl,caption:text,access_token:token}),signal:AbortSignal.timeout(30000)});
+  const container=await create.json().catch(()=>({}));if(!create.ok||!container.id)throw new Error("Instagram media container failed ("+create.status+"): "+JSON.stringify(container).slice(0,400));
+  const publish=await fetch(graph+"/"+encodeURIComponent(channel.providerUserId)+"/media_publish",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({creation_id:container.id,access_token:token}),signal:AbortSignal.timeout(30000)});
+  const result=await publish.json().catch(()=>({}));if(!publish.ok||!result.id)throw new Error("Instagram publish failed ("+publish.status+"): "+JSON.stringify(result).slice(0,400));return String(result.id);
+ }
+ if(channel.provider==="threads"){
+  if(!channel.providerUserId)throw new Error("Threads profile ID is missing.");
+  const create=await fetch("https://graph.threads.net/v1.0/"+encodeURIComponent(channel.providerUserId)+"/threads",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({media_type:"TEXT",text,access_token:token}),signal:AbortSignal.timeout(25000)});
+  const container=await create.json().catch(()=>({}));if(!create.ok||!container.id)throw new Error("Threads container failed ("+create.status+"): "+JSON.stringify(container).slice(0,400));
+  const publish=await fetch("https://graph.threads.net/v1.0/"+encodeURIComponent(channel.providerUserId)+"/threads_publish",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({creation_id:container.id,access_token:token}),signal:AbortSignal.timeout(25000)});
+  const result=await publish.json().catch(()=>({}));if(!publish.ok||!result.id)throw new Error("Threads publish failed ("+publish.status+"): "+JSON.stringify(result).slice(0,400));return String(result.id);
+ }
+ if(channel.provider==="tiktok"){
+  const videoUrl=mediaUrls.find(url=>/^https:\/\//i.test(url));if(!videoUrl)throw new Error("TikTok publishing requires a publicly accessible HTTPS video URL.");
+  const init=await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({post_info:{title:text.slice(0,2200),privacy_level:"PUBLIC_TO_EVERYONE",disable_duet:false,disable_comment:false,disable_stitch:false},source_info:{source:"PULL_FROM_URL",video_url:videoUrl}}),signal:AbortSignal.timeout(30000)});
+  const data=await init.json().catch(()=>({}));if(!init.ok||data.error?.code&&data.error.code!=="ok"||!data.data?.publish_id)throw new Error("TikTok video init failed ("+init.status+"): "+JSON.stringify(data).slice(0,500));
+  const publishId=String(data.data.publish_id);
+  for(let attempt=0;attempt<20;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,3000));
+   const status=await fetch("https://open.tiktokapis.com/v2/post/publish/status/fetch/",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({publish_id:publishId}),signal:AbortSignal.timeout(15000)});
+   const statusData=await status.json().catch(()=>({}));if(!status.ok)throw new Error("TikTok publish status failed ("+status.status+").");
+   if(statusData.data?.status==="PUBLISH_COMPLETE")return String(statusData.data.publicaly_available_post_id?.[0]??publishId);
+   if(statusData.data?.status==="FAILED")throw new Error("TikTok rejected the video: "+JSON.stringify(statusData.data).slice(0,400));
+  }
+  throw new Error("TikTok upload is still processing; check the creator account before retrying.");
+ }
+ if(channel.provider==="youtube"){
+  const videoUrl=mediaUrls.find(url=>/^https:\/\//i.test(url));if(!videoUrl)throw new Error("YouTube publishing requires a publicly accessible HTTPS video URL.");
+  const download=await fetch(videoUrl,{signal:AbortSignal.timeout(60000),redirect:"error"});if(!download.ok)throw new Error("Could not download the video for YouTube upload.");
+  const bytes=await download.arrayBuffer();if(bytes.byteLength===0||bytes.byteLength>128*1024*1024)throw new Error("YouTube worker upload accepts video files up to 128 MB in this release.");
+  const contentType=download.headers.get("content-type")??"video/mp4";if(!contentType.startsWith("video/"))throw new Error("YouTube media URL must return a video content type.");
+  const metadata={snippet:{title:(text.trim()||"New video").slice(0,100),description:text.slice(0,5000)},status:{privacyStatus:"private"}};
+  const initiate=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json; charset=UTF-8","x-upload-content-type":contentType,"x-upload-content-length":String(bytes.byteLength)},body:JSON.stringify(metadata),signal:AbortSignal.timeout(30000)});
+  if(!initiate.ok)throw new Error("YouTube upload initialization failed ("+initiate.status+"): "+(await initiate.text()).slice(0,400));
+  const uploadUrl=initiate.headers.get("location");if(!uploadUrl)throw new Error("YouTube did not return a resumable upload URL.");
+  const uploaded=await fetch(uploadUrl,{method:"PUT",headers:{"content-type":contentType,"content-length":String(bytes.byteLength)},body:bytes,signal:AbortSignal.timeout(120000)});
+  const video=await uploaded.json().catch(()=>({}));if(!uploaded.ok||!video.id)throw new Error("YouTube video upload failed ("+uploaded.status+"): "+JSON.stringify(video).slice(0,500));return String(video.id);
+ }
  throw new Error("No publishing adapter is enabled for "+channel.provider+".");
 }
 async function processJob(jobId:string){
@@ -79,8 +118,7 @@ async function processJob(jobId:string){
  for(const target of targets){
   if(target.status==="PUBLISHED")continue;
   try{
-   if(target.channel.provider!=="x")throw new Error("Publishing adapter is not enabled for "+target.channel.provider+".");
-   const providerPostId=await publishX(target.channel, target.bodyOverride??job.post.body);
+   const providerPostId=await publishProvider(target.channel, target.bodyOverride??job.post.body,job.post.mediaUrls??[]);
    await prisma.postTarget.update({where:{id:target.id},data:{status:"PUBLISHED",providerPostId,publishedAt:new Date(),errorMessage:null}});
   }catch(error){
    const message=error instanceof Error?error.message:"Unknown provider error";
