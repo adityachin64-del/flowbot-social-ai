@@ -115,6 +115,24 @@ export default function Home() {
   },[authStatus]);
   useEffect(()=>{
     if(!workspaceId)return;
+    const loadSuite=async()=>{
+      const [ar,ir,anr,rr,fr]=await Promise.all([
+        fetch("/api/approvals?workspaceId="+encodeURIComponent(workspaceId)),
+        fetch("/api/inbox?workspaceId="+encodeURIComponent(workspaceId)),
+        fetch("/api/analytics?workspaceId="+encodeURIComponent(workspaceId)),
+        fetch("/api/automations?workspaceId="+encodeURIComponent(workspaceId)),
+        fetch("/api/rss?workspaceId="+encodeURIComponent(workspaceId))
+      ]);
+      if(ar.ok)setApprovalItems((await ar.json()).approvals??[]);
+      if(ir.ok)setInboxItems((await ir.json()).comments??[]);
+      if(anr.ok)setAnalyticsData(await anr.json());
+      if(rr.ok)setAutomationItems((await rr.json()).automations??[]);
+      if(fr.ok)setRssFeeds((await fr.json()).feeds??[]);
+    };
+    loadSuite().catch(error=>console.error("Social suite sync failed",error));
+  },[workspaceId]);
+  useEffect(()=>{
+    if(!workspaceId)return;
     fetch("/api/team?workspaceId="+encodeURIComponent(workspaceId)).then(r=>r.ok?r.json():null).then(d=>{if(d)setTeamMembers(d.members??[]);}).catch(()=>{});
   },[workspaceId]);
   useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-posts-v2",JSON.stringify(posts));},[posts,loaded]);
