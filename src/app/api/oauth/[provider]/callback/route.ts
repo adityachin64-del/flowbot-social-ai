@@ -65,7 +65,7 @@ export async function GET(request:Request,{params}:{params:Promise<{provider:str
    const account=profile.data.user;await storeChannel({workspaceId,provider:"tiktok",id:account.open_id,name:account.display_name,username:account.display_name,avatarUrl:account.avatar_url,accessToken,refreshToken:token.refresh_token,expiresIn,scopes:(token.scope??"").split(",").filter(Boolean)});
   }else if(provider==="youtube"){
    const response=await fetch("https://youtube.googleapis.com/youtube/v3/channels?part=snippet&mine=true",{headers:{authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(15000)});
-   const profile=await response.json().catch(()=>({})) as {items?:Array<{id:string;snippet:{title:string;thumbnails?:{default?:{url:string}}}}};
+   const profile=await response.json().catch(()=>({})) as {items?:Array<{id:string;snippet:{title:string;thumbnails?:{default?:{url:string}}}}>} ;
    if(!response.ok||!profile.items?.length)throw new Error("No YouTube channel was found for this Google account.");
    for(const account of profile.items)await storeChannel({workspaceId,provider:"youtube",id:account.id,name:account.snippet.title,username:account.snippet.title,avatarUrl:account.snippet.thumbnails?.default?.url,accessToken,refreshToken:token.refresh_token,expiresIn,scopes:(token.scope??"").split(" ").filter(Boolean)});
   }else{
