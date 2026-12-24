@@ -219,8 +219,8 @@ export default function Home() {
     <div className="toolbar"><div className="searchbox"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search posts or channels"/></div><span className="panel-note">{filteredPosts.length} posts</span></div>
     {filteredPosts.map(p=><div className="post-row post-row-large" key={p.id}><div className="post-icon">{channelIcon(p.channel)}</div><div className="post-copy"><strong>{p.body}</strong><span>{p.channel} · {p.scheduledAt?dateLabel(p.scheduledAt):"No schedule"}{p.campaign?" · "+p.campaign:""}</span></div><span className={"status "+p.status.toLowerCase().replaceAll(" ","-")}>{p.status}</span><div className="row-actions">
       {p.status==="Draft"&&<button className="btn small" onClick={()=>changeStatus(p.id,"Needs approval")}>Request review</button>}
-      {p.status==="Needs approval"&&<button className="btn small" onClick={()=>changeStatus(p.id,"Scheduled")}>Approve</button>}
-      {p.status==="Scheduled"&&<button className="btn small" onClick={()=>changeStatus(p.id,"Published")}>Mark published</button>}
+      {p.status==="Needs approval"&&<button className="btn small" onClick={()=>changeStatus(p.id,"Draft")}>Return to draft</button>}
+      {p.status==="Scheduled"&&<button className="btn small" onClick={()=>changeStatus(p.id,"Published")}>Mark published manually</button>}
       <button className="icon-btn danger" aria-label="Delete post" onClick={()=>deletePost(p.id)}><Trash2 size={15}/></button>
     </div></div>)}
     {!filteredPosts.length&&<div className="empty">No matching posts found.</div>}
