@@ -9,6 +9,7 @@ export async function POST(request:Request){
  const parsed=input.safeParse(await request.json());if(!parsed.success)return NextResponse.json({error:"Invalid invitation details."},{status:400});
  const d=parsed.data;const member=await prisma.membership.findUnique({where:{userId_workspaceId:{userId:user.id,workspaceId:d.workspaceId}}});
  if(!member||!["OWNER","ADMIN"].includes(member.role))return NextResponse.json({error:"Only workspace admins can invite members."},{status:403});
+ if(d.role==="ADMIN"&&member.role!=="OWNER")return NextResponse.json({error:"Only the workspace owner can invite another admin."},{status:403});
  const email=d.email.toLowerCase();const existing=await prisma.user.findUnique({where:{email},select:{id:true}});
  if(existing&&await prisma.membership.findUnique({where:{userId_workspaceId:{userId:existing.id,workspaceId:d.workspaceId}}}))return NextResponse.json({error:"This user is already a workspace member."},{status:409});
  const token=randomBytes(32).toString("base64url");const tokenHash=createHash("sha256").update(token).digest("hex");
