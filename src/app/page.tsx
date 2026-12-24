@@ -83,7 +83,7 @@ export default function Home() {
     const inviteToken=new URLSearchParams(window.location.search).get("invite");
     if(inviteToken){
       fetch("/api/team/accept",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:inviteToken})})
-        .then(async response=>{const result=await response.json();if(!response.ok)throw new Error(result.error||"Invitation could not be accepted.");toast("Workspace invitation accepted.");window.history.replaceState({},"",window.location.pathname);})
+        .then(async response=>{const result=await response.json();if(!response.ok)throw new Error(result.error||"Invitation could not be accepted.");toast("Workspace invitation accepted.");window.location.replace(window.location.pathname);})
         .catch(error=>toast(error instanceof Error?error.message:"Invitation could not be accepted."));
     }
     let cancelled=false;
