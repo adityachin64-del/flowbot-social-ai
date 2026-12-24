@@ -20,7 +20,9 @@ async function upsertComment(channel:any,input:{id:string;postId?:string;author?
 async function syncX(channel:any,token:string){
  const profile=await requestJson("https://api.x.com/2/users/"+encodeURIComponent(channel.providerUserId)+"?user.fields=public_metrics",token,"X");
  const pm=profile.data?.public_metrics??{};
- await saveMetric(channel,{followers:pm.followers_count,impressions:pm.impression_count,likes:pm.like_count,comments:pm.tweet_count},profile);
+ const recent=await requestJson("https://api.x.com/2/users/"+encodeURIComponent(channel.providerUserId)+"/tweets?max_results=20&tweet.fields=public_metrics",token,"X").catch(()=>({data:[]}));
+ const aggregate=(key:string)=> (recent.data??[]).reduce((sum:number,item:any)=>sum+(Number(item.public_metrics?.[key])||0),0);
+ await saveMetric(channel,{followers:pm.followers_count,impressions:aggregate("impression_count"),likes:aggregate("like_count"),comments:aggregate("reply_count"),shares:aggregate("retweet_count")}, {profile,recent});
  const mentions=await requestJson("https://api.x.com/2/users/"+encodeURIComponent(channel.providerUserId)+"/mentions?max_results=50&tweet.fields=author_id,created_at,conversation_id,public_metrics",token,"X");
  for(const item of mentions.data??[]){
   const author=await requestJson("https://api.x.com/2/users/"+encodeURIComponent(item.author_id),token,"X").catch(()=>({}));
