@@ -113,7 +113,7 @@ export default function Home() {
         ]);
         if(pr.ok){const d=await pr.json();setPosts((d.posts??[]).map((p:any)=>({id:p.id,body:p.body,channel:p.targets?.[0]?.channel?.name??"Unassigned",status:({DRAFT:"Draft",PENDING_APPROVAL:"Needs approval",SCHEDULED:"Scheduled",QUEUED:"Scheduled",PUBLISHING:"Scheduled",PUBLISHED:"Published",FAILED:"Failed",CANCELLED:"Failed"} as Record<string,Status>)[p.status]??"Draft",scheduledAt:p.scheduledAt??"",createdAt:new Date(p.createdAt).getTime(),campaign:p.campaign?.name}))); }
         if(cr.ok){const d=await cr.json();setCampaigns((d.campaigns??[]).map((x:any)=>({id:x.id,name:x.name,goal:"Campaign",start:x.startsAt??"",end:x.endsAt??"",color:x.color})));}
-        if(chr.ok){const d=await chr.json();setChannels((d.channels??[]).map((x:any)=>({id:x.id,name:x.provider.charAt(0).toUpperCase()+x.provider.slice(1),handle:x.username??x.name,connected:Boolean(x.tokenExpiresAt||x.providerUserId)})));}
+        if(chr.ok){const d=await chr.json();const connectedChannels=(d.channels??[]).map((x:any)=>({id:x.id,name:x.provider.charAt(0).toUpperCase()+x.provider.slice(1),handle:x.username??x.name,connected:Boolean(x.tokenExpiresAt||x.providerUserId)}));const connectedProviders=new Set(connectedChannels.map((x:Channel)=>x.name));setChannels([...channelsSeed.filter(x=>!connectedProviders.has(x.name)),...connectedChannels]);}
         if(mr.ok){const d=await mr.json();setAssets((d.assets??[]).map((x:any)=>({id:x.id,name:x.fileName,type:x.mimeType,size:x.sizeBytes,dataUrl:x.url,createdAt:new Date(x.createdAt).getTime()})));}
       }catch(error){console.error("Workspace sync failed",error);}
     })();
