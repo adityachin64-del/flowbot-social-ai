@@ -125,7 +125,7 @@ model Post {
   creator      User?      @relation("PostCreator", fields: [creatorId], references: [id], onDelete: SetNull)
   targets      PostTarget[]
   jobs         PublishJob[]
-  approvals    ApprovalRequest[]
+  approval     ApprovalRequest?
   campaign     Campaign?  @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   @@index([workspaceId, status, scheduledAt])
   @@index([workspaceId, createdAt])
