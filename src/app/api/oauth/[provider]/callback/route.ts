@@ -25,7 +25,7 @@ export async function GET(request:Request,{params}:{params:Promise<{provider:str
   const form=new URLSearchParams({client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,code});
   if(meta)form.set("grant_type","authorization_code");
   const tokenUrl=meta?"https://graph.facebook.com/v23.0/oauth/access_token":"https://www.linkedin.com/oauth/v2/accessToken";
-  const tokenResponse=await fetch(tokenUrl,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:form,signal:AbortSignal.timeout(20000)});
+  const tokenResponse=await fetch(meta?tokenUrl+"?"+form.toString():tokenUrl,{method:meta?"GET":"POST",headers:meta?{}:{"content-type":"application/x-www-form-urlencoded"},...(meta?{}:{body:form}),signal:AbortSignal.timeout(20000)});
   if(!tokenResponse.ok)throw new Error("Token exchange failed: "+tokenResponse.status);
   const token=await tokenResponse.json() as {access_token:string;expires_in?:number;scope?:string};
   if(meta){
