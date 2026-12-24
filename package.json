@@ -12,7 +12,8 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "worker": "tsx scripts/worker.ts",
-    "rss-worker": "tsx scripts/rss-worker.ts"
+    "rss-worker": "tsx scripts/rss-worker.ts",
+    "provider-sync-worker": "tsx scripts/provider-sync-worker.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
