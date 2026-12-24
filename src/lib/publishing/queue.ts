@@ -10,6 +10,10 @@ export type ClaimedPublishJob = { id: string; postId: string; attempts: number }
 export async function claimDueJobs(limit = 10): Promise<ClaimedPublishJob[]> {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
   return prisma.$transaction(async (tx) => {
+    await tx.publishJob.updateMany({
+      where: { status: JobStatus.PROCESSING, lockedAt: { lt: new Date(Date.now() - 10 * 60 * 1000) } },
+      data: { status: JobStatus.PENDING, lockedAt: null, runAt: new Date() },
+    });
     const jobs = await tx.$queryRaw<ClaimedPublishJob[]>(Prisma.sql`
       SELECT "id", "postId", "attempts"
       FROM "PublishJob"
