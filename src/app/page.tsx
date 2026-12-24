@@ -177,7 +177,7 @@ export default function Home() {
     try{
       const selected=channels.find(c=>c.name===channel);
       if(status==="Scheduled"&&(!selected||!selected.connected)){toast("Connect the selected social account before scheduling.");return;}
-      const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],mediaUrls:mediaUrl.split(/[\\n,]+/).map(url=>url.trim()).filter(Boolean),scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
+      const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],mediaUrls:mediaUrl.split(/[\n,]+/).map(url=>url.trim()).filter(Boolean),scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not save post.");
       const p=result.post;
       setPosts(current=>[{id:p.id,body:p.body,channel,status,scheduledAt:p.scheduledAt??"",createdAt:Date.now(),campaign:campaigns.find(x=>x.id===campaign)?.name},...current]);
