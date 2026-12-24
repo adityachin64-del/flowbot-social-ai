@@ -59,6 +59,13 @@ export default function Home() {
   const [channelName,setChannelName] = useState("Instagram");
   const [channelHandle,setChannelHandle] = useState("");
   const [loaded,setLoaded] = useState(false);
+  const [authStatus,setAuthStatus] = useState<"checking"|"authenticated"|"guest">("checking");
+  const [authMode,setAuthMode] = useState<"login"|"register">("register");
+  const [authEmail,setAuthEmail] = useState("");
+  const [authPassword,setAuthPassword] = useState("");
+  const [authName,setAuthName] = useState("");
+  const [authError,setAuthError] = useState("");
+  const [authBusy,setAuthBusy] = useState(false);
 
   useEffect(()=>{
     setPosts(safeLoad("flowbot-social-posts-v2",seedPosts));
@@ -122,8 +129,25 @@ export default function Home() {
   const isSameMonth=(d:Date)=>d.getMonth()===month.getMonth();
   const dayName=(d:Date)=>d.toLocaleDateString([],{weekday:"short"});
   const fmtSize=(n:number)=>n<1024*1024?Math.round(n/1024)+" KB":(n/1024/1024).toFixed(1)+" MB";
+  async function submitAuth(){
+    setAuthError("");
+    if(!authEmail.trim()||!authPassword){setAuthError("Email and password are required.");return;}
+    setAuthBusy(true);
+    try{
+      const endpoint=authMode==="register"?"/api/auth/register":"/api/auth/login";
+      const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:authEmail,password:authPassword,name:authName||undefined})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Authentication failed.");
+      setAuthStatus("authenticated");
+    }catch(error){setAuthError(error instanceof Error?error.message:"Unable to sign in.");}
+    finally{setAuthBusy(false);}
+  }
+  async function signOut(){await fetch("/api/auth/logout",{method:"POST"});setAuthStatus("guest");}
 
-  const renderOverview=()=> <><div className="metrics">
+
+
+  if(authStatus!=="authenticated") return <div className="auth-shell"><div className="auth-card"><div className="brand auth-brand"><div className="brand-mark">F</div>flowbot <span style={{fontWeight:500,color:"#7d8493"}}>social</span></div>{authStatus==="checking"?<div className="auth-loading">Checking your session…</div>:<><div className="auth-eyebrow">SOCIAL WORKSPACE</div><h1>{authMode==="register"?"Create your workspace":"Welcome back"}</h1><p className="auth-description">{authMode==="register"?"Start planning your social media workflow in one place.":"Sign in to continue to your social workspace."}</p>{authMode==="register"&&<><label className="field-label">Your name</label><input className="field" value={authName} onChange={e=>setAuthName(e.target.value)} placeholder="Name"/></>}<label className="field-label">Email address</label><input className="field" type="email" autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="you@company.com"/><label className="field-label">Password</label><input className="field" type="password" autoComplete={authMode==="register"?"new-password":"current-password"} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder={authMode==="register"?"At least 12 characters":"Your password"}/>{authMode==="register"&&<div className="auth-hint">Use at least 12 characters.</div>}{authError&&<div className="auth-error">{authError}</div>}<button className="btn primary auth-submit" disabled={authBusy} onClick={submitAuth}>{authBusy?"Please wait…":authMode==="register"?"Create account":"Sign in"}</button><div className="auth-switch">{authMode==="register"?"Already have an account?":"New to FlowBot Social?"} <button onClick={()=>{setAuthMode(authMode==="register"?"login":"register");setAuthError("");}}>{authMode==="register"?"Sign in":"Create account"}</button></div><div className="auth-legal">Independent FlowBot Social workspace. Your data is stored separately from FlowBot.</div></>}</div></div>;
+\n  const renderOverview=()=> <><div className="metrics">
     <div className="metric"><div className="metric-label">Total posts <FileText size={15}/></div><div className="metric-value">{posts.length.toString().padStart(2,"0")}</div><div className="metric-foot">In this workspace</div></div>
     <div className="metric"><div className="metric-label">Scheduled <Clock3 size={15}/></div><div className="metric-value">{scheduled.toString().padStart(2,"0")}</div><div className="metric-foot">In your queue</div></div>
     <div className="metric"><div className="metric-label">Published <Send size={15}/></div><div className="metric-value">{published.toString().padStart(2,"0")}</div><div className="metric-foot">Marked as published</div></div>
@@ -183,7 +207,7 @@ export default function Home() {
       {navGroups.map(group=><div key={group.label}><div className="nav-label">{group.label}</div><div className="nav">{group.items.map(([label,key])=><button key={key} className={active===key?"active":""} onClick={()=>{setActive(key);setQuery("");}}>{key==="overview"?<LayoutDashboard size={16}/>:key==="calendar"?<CalendarDays size={16}/>:key==="posts"?<FileText size={16}/>:key==="media"?<ImageIcon size={16}/>:key==="campaigns"?<CalendarClock size={16}/>:key==="analytics"?<BarChart3 size={16}/>:key==="channels"?<Link2 size={16}/>:key==="approvals"?<Check size={16}/>:key==="automations"?<Activity size={16}/>:key==="ai"?<Sparkles size={16}/>:key==="team"?<Users size={16}/>:<Settings size={16}/>} {label}</button>)}</div></div>)}
       <div className="sidebar-bottom"><div className="nav"><button onClick={()=>toast("Help documentation is being prepared.")}><HelpCircle size={16}/>Help centre</button></div><div style={{display:"flex",alignItems:"center",gap:10,padding:"14px 10px 0"}}><div className="avatar">FB</div><div><strong style={{fontSize:11,display:"block"}}>Workspace owner</strong><span style={{fontSize:10,color:"#858b99"}}>Local demo workspace</span></div></div></div>
     </aside>
-    <main className="main"><header className="topbar"><div className="breadcrumb">Workspace <span style={{margin:"0 8px",color:"#c4c7ce"}}>/</span><strong style={{color:"#333b4b"}}>{title}</strong></div><div className="top-actions"><button className="btn hide-mobile" onClick={()=>setActive("team")}><Users size={14}/> Team</button><button className="btn primary" onClick={()=>setComposer(true)}><Plus size={15}/> Create post</button><div className="avatar">FB</div></div></header>
+    <main className="main"><header className="topbar"><div className="breadcrumb">Workspace <span style={{margin:"0 8px",color:"#c4c7ce"}}>/</span><strong style={{color:"#333b4b"}}>{title}</strong></div><div className="top-actions"><button className="btn hide-mobile" onClick={()=>setActive("team")}><Users size={14}/> Team</button><button className="btn primary" onClick={()=>setComposer(true)}><Plus size={15}/> Create post</button><button className="btn hide-mobile" onClick={signOut}>Sign out</button><div className="avatar">FB</div></div></header>
       <section className="content"><div className="page-head"><div><h1>{active==="overview"?"Good morning.":title}</h1><div className="sub">Plan, create and manage your social media workflow in one workspace.</div></div>{active==="overview"&&<button className="btn" onClick={()=>setActive("calendar")}><CalendarDays size={14}/> Open calendar</button>}</div>
         {active==="overview"&&renderOverview()}
         {(active==="posts"||active==="approvals")&&renderPosts()}
