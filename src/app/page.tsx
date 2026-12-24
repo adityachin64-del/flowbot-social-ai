@@ -83,14 +83,14 @@ export default function Home() {
         const wr=await fetch("/api/workspaces");if(!wr.ok)throw new Error("Workspace unavailable");
         const wd=await wr.json();const ws=wd.workspaces?.[0];if(!ws||cancelled)return;
         setWorkspaceId(ws.id);
-        const [pr,cr,chr]=await Promise.all([
+        const [pr,cr,chr,mr]=await Promise.all([
           fetch("/api/posts?workspaceId="+encodeURIComponent(ws.id)),
           fetch("/api/campaigns?workspaceId="+encodeURIComponent(ws.id)),
-          fetch("/api/channels?workspaceId="+encodeURIComponent(ws.id))
+          fetch("/api/channels?workspaceId="+encodeURIComponent(ws.id)),\n          fetch("/api/media?workspaceId="+encodeURIComponent(ws.id))
         ]);
         if(pr.ok){const d=await pr.json();setPosts((d.posts??[]).map((p:any)=>({id:p.id,body:p.body,channel:p.targets?.[0]?.channel?.name??"Unassigned",status:({DRAFT:"Draft",PENDING_APPROVAL:"Needs approval",SCHEDULED:"Scheduled",QUEUED:"Scheduled",PUBLISHING:"Scheduled",PUBLISHED:"Published",FAILED:"Failed",CANCELLED:"Failed"} as Record<string,Status>)[p.status]??"Draft",scheduledAt:p.scheduledAt??"",createdAt:new Date(p.createdAt).getTime(),campaign:p.campaign?.name}))); }
         if(cr.ok){const d=await cr.json();setCampaigns((d.campaigns??[]).map((x:any)=>({id:x.id,name:x.name,goal:"Campaign",start:x.startsAt??"",end:x.endsAt??"",color:x.color})));}
-        if(chr.ok){const d=await chr.json();setChannels((d.channels??[]).map((x:any)=>({id:x.id,name:x.provider.charAt(0).toUpperCase()+x.provider.slice(1),handle:x.username??x.name,connected:Boolean(x.tokenExpiresAt||x.providerUserId)})));}
+        if(chr.ok){const d=await chr.json();setChannels((d.channels??[]).map((x:any)=>({id:x.id,name:x.provider.charAt(0).toUpperCase()+x.provider.slice(1),handle:x.username??x.name,connected:Boolean(x.tokenExpiresAt||x.providerUserId)})));}\n        if(mr.ok){const d=await mr.json();setAssets((d.assets??[]).map((x:any)=>({id:x.id,name:x.fileName,type:x.mimeType,size:x.sizeBytes,dataUrl:x.url,createdAt:new Date(x.createdAt).getTime()})));}
       }catch(error){console.error("Workspace sync failed",error);}
     })();
     return ()=>{cancelled=true;};
@@ -143,10 +143,18 @@ export default function Home() {
   async function uploadFiles(e:ChangeEvent<HTMLInputElement>){
     const files=Array.from(e.target.files??[]);
     for(const file of files){
+      if(!workspaceId){toast("Your workspace is still loading.");break;}
       if(!file.type.startsWith("image/")&&!file.type.startsWith("video/")){toast("Only image and video files are supported.");continue;}
-      if(file.size>5*1024*1024){toast("Each demo upload must be under 5 MB.");continue;}
-      const dataUrl=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(file);});
-      setAssets(current=>[{id:crypto.randomUUID(),name:file.name,type:file.type,size:file.size,dataUrl,createdAt:Date.now()},...current]);
+      if(file.size>100*1024*1024){toast("Each upload must be under 100 MB.");continue;}
+      try{
+        const ticket=await fetch("/api/media/upload-url",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,fileName:file.name,mimeType:file.type,sizeBytes:file.size})});
+        const data=await ticket.json();if(!ticket.ok)throw new Error(data.error||"Could not prepare upload.");
+        const put=await fetch(data.uploadUrl,{method:"PUT",headers:data.requiredHeaders,body:file});if(!put.ok)throw new Error("Object storage upload failed.");
+        const confirm=await fetch("/api/media/confirm",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,key:data.key,fileName:file.name,mimeType:file.type})});
+        const saved=await confirm.json();if(!confirm.ok)throw new Error(saved.error||"Could not save media metadata.");
+        const list=await fetch("/api/media?workspaceId="+encodeURIComponent(workspaceId));if(list.ok){const result=await list.json();setAssets((result.assets??[]).map((x:any)=>({id:x.id,name:x.fileName,type:x.mimeType,size:x.sizeBytes,dataUrl:x.url,createdAt:new Date(x.createdAt).getTime()})));}
+        toast("Media uploaded to workspace storage.");
+      }catch(error){toast(error instanceof Error?error.message:"Upload failed.");}
     }
     e.target.value="";
   }
