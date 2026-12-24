@@ -12,14 +12,14 @@ async function storeChannel(input:{workspaceId:string;provider:string;id:string;
  });
 }
 export async function GET(request:Request,{params}:{params:Promise<{provider:string}>}){
- const {provider}=await params;if(!["meta","linkedin"].includes(provider))return NextResponse.json({error:"Unsupported provider"},{status:404});
+ const {provider}=await params;if(!["meta","linkedin","tiktok","youtube","threads"].includes(provider))return NextResponse.json({error:"Unsupported provider"},{status:404});
  const user=await getAuthUser();if(!user)return NextResponse.redirect(new URL("/?oauth=login_required",request.url));
  const url=new URL(request.url);const code=url.searchParams.get("code");const state=url.searchParams.get("state");const jar=await cookies();
  const stateCookie=jar.get(provider+"_oauth_state")?.value;const workspaceId=jar.get(provider+"_oauth_workspace")?.value;
  const clear=()=>{jar.delete(provider+"_oauth_state");jar.delete(provider+"_oauth_workspace");};
  if(!code||!state||!stateCookie||state!==stateCookie||!workspaceId){clear();return NextResponse.redirect(new URL("/?oauth=invalid_state",request.url));}
  const member=await prisma.membership.findUnique({where:{userId_workspaceId:{userId:user.id,workspaceId}}});if(!member||!["OWNER","ADMIN"].includes(member.role)){clear();return NextResponse.redirect(new URL("/?oauth=forbidden",request.url));}
- const meta=provider==="meta";const clientId=process.env[meta?"META_CLIENT_ID":"LINKEDIN_CLIENT_ID"];const clientSecret=process.env[meta?"META_CLIENT_SECRET":"LINKEDIN_CLIENT_SECRET"];const redirectUri=process.env[meta?"META_REDIRECT_URI":"LINKEDIN_REDIRECT_URI"];
+ const meta=provider==="meta";const key=provider==="tiktok"?"TIKTOK_CLIENT_KEY":provider==="youtube"?"GOOGLE_CLIENT_ID":provider==="threads"?"THREADS_CLIENT_ID":meta?"META_CLIENT_ID":"LINKEDIN_CLIENT_ID";const secretKey=provider==="tiktok"?"TIKTOK_CLIENT_SECRET":provider==="youtube"?"GOOGLE_CLIENT_SECRET":provider==="threads"?"THREADS_CLIENT_SECRET":meta?"META_CLIENT_SECRET":"LINKEDIN_CLIENT_SECRET";const redirectKey=provider==="tiktok"?"TIKTOK_REDIRECT_URI":provider==="youtube"?"GOOGLE_REDIRECT_URI":provider==="threads"?"THREADS_REDIRECT_URI":meta?"META_REDIRECT_URI":"LINKEDIN_REDIRECT_URI";const clientId=process.env[key];const clientSecret=process.env[secretKey];const redirectUri=process.env[redirectKey];
  if(!clientId||!clientSecret||!redirectUri){clear();return NextResponse.redirect(new URL("/?oauth=not_configured",request.url));}
  try{
   const form=new URLSearchParams({client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,code});
