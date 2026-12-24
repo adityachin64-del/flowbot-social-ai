@@ -15,6 +15,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{approvalId
   await tx.post.update({where:{id:approval.postId},data:{status:parsed.data.decision==="APPROVED"?"DRAFT":"DRAFT"}});
   if(parsed.data.comment)await tx.approvalComment.create({data:{approvalId,authorId:user.id,body:parsed.data.comment}});
   await tx.auditEvent.create({data:{workspaceId:approval.workspaceId,actorId:user.id,action:"approval."+parsed.data.decision.toLowerCase(),entityType:"ApprovalRequest",entityId:approvalId}});
+  await tx.notification.create({data:{workspaceId:approval.workspaceId,userId:approval.requestedById,type:"APPROVAL_DECIDED",title:"Approval "+parsed.data.decision.toLowerCase(),body:"Your post was "+parsed.data.decision.toLowerCase()+" by "+(user.name??user.email)+"."}});
   return result;
  });
  return NextResponse.json({approval:updated});
