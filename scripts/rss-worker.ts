@@ -2,7 +2,7 @@ import { prisma } from "../src/lib/prisma";
 import { readFeed } from "../src/lib/social/rss";
 
 async function pollFeeds(){
- const feeds=await prisma.rssFeed.findMany({where:{enabled:true,workspace:{is:{memberships:{some:{role:{in:["OWNER","ADMIN"]}}}}}},include:{automation:true},take:100});
+ const feeds=await prisma.rssFeed.findMany({where:{enabled:true},include:{automation:true},take:100});
  for(const feed of feeds){
   if(feed.automation&&!feed.automation.enabled)continue;
   try{
