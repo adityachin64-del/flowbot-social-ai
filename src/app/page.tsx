@@ -117,16 +117,28 @@ export default function Home() {
       const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not save post.");
       const p=result.post;
-      setPosts(current=>[{id:p.id,body:p.body,channel,status,scheduledAt:p.scheduledAt??"",createdAt:Date.now(),campaign:campaign||undefined},...current]);
+      setPosts(current=>[{id:p.id,body:p.body,channel,status,scheduledAt:p.scheduledAt??"",createdAt:Date.now(),campaign:campaigns.find(x=>x.id===campaign)?.name},...current]);
       setBody("");setScheduledAt("");setCampaign("");setComposer(false);toast(status==="Scheduled"?"Post saved to the database schedule.":"Draft saved to your workspace.");
     }catch(error){toast(error instanceof Error?error.message:"Could not save post.");}
   }
-  function changeStatus(id:string,status:Status){setPosts(current=>current.map(p=>p.id===id?{...p,status}:p));toast("Post status updated.");}
-  function deletePost(id:string){setPosts(current=>current.filter(p=>p.id!==id));toast("Post deleted.");}
-  function createCampaign(){
+  async function changeStatus(id:string,status:Status){
+    const apiStatus=status==="Needs approval"?"PENDING_APPROVAL":status==="Scheduled"?"SCHEDULED":status==="Published"?"PUBLISHED":"DRAFT";
+    try{const response=await fetch("/api/posts/"+id,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({status:apiStatus})});if(!response.ok){const d=await response.json();throw new Error(d.error||"Could not update post.");}setPosts(current=>current.map(p=>p.id===id?{...p,status}:p));toast("Post status updated.");}
+    catch(error){toast(error instanceof Error?error.message:"Could not update post.");}
+  }
+  async function deletePost(id:string){
+    try{const response=await fetch("/api/posts/"+id,{method:"DELETE"});if(!response.ok)throw new Error("Could not delete post.");setPosts(current=>current.filter(p=>p.id!==id));toast("Post deleted.");}
+    catch(error){toast(error instanceof Error?error.message:"Could not delete post.");}
+  }
+  async function createCampaign(){
     if(!campaignName.trim()){toast("Enter a campaign name.");return;}
-    setCampaigns(c=>[{id:crypto.randomUUID(),name:campaignName.trim(),goal:campaignGoal,start:new Date().toISOString().slice(0,10),end:"",color:"#6558e8"},...c]);
-    setCampaignName("");setCampaignModal(false);toast("Campaign created.");
+    if(!workspaceId){toast("Your workspace is still loading.");return;}
+    try{
+      const response=await fetch("/api/campaigns",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,name:campaignName.trim(),color:"#6558e8"})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not create campaign.");
+      const x=result.campaign;setCampaigns(c=>[{id:x.id,name:x.name,goal:campaignGoal,start:x.startsAt??new Date().toISOString().slice(0,10),end:"",color:x.color},...c]);
+      setCampaignName("");setCampaignModal(false);toast("Campaign saved to your workspace.");
+    }catch(error){toast(error instanceof Error?error.message:"Could not create campaign.");}
   }
   async function uploadFiles(e:ChangeEvent<HTMLInputElement>){
     const files=Array.from(e.target.files??[]);
@@ -149,10 +161,14 @@ export default function Home() {
       setChannelHandle("");setChannelModal(false);toast("Channel profile saved. Complete OAuth to enable publishing.");
     }catch(error){toast(error instanceof Error?error.message:"Could not add channel.");}
   }
-  function generateDraft(){
+  async function generateDraft(){
     if(!aiPrompt.trim()){toast("Describe what you want to post about.");return;}
-    const subject=aiPrompt.trim();
-    setAiResult("Here's a starting point for your "+channel+" post:\n\n"+subject+"\n\nShare one useful insight, show a real example, and invite your audience to join the conversation.\n\nWhat would you add to this?");
+    if(!workspaceId){toast("Your workspace is still loading.");return;}
+    try{
+      const response=await fetch("/api/ai/draft",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,prompt:aiPrompt,platform:channel,tone:"Clear, helpful and engaging"})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||"AI draft generation failed.");
+      setAiResult(result.draft);
+    }catch(error){toast(error instanceof Error?error.message:"AI draft generation failed.");}
   }
   const monthDays = useMemo(()=>{
     const first=new Date(month.getFullYear(),month.getMonth(),1);
@@ -260,7 +276,7 @@ export default function Home() {
     {composer&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setComposer(false);}}><div className="modal"><div className="modal-top"><div><h2>Create a post</h2><div className="sub">Write content and save it as a draft or schedule it.</div></div><button className="icon-btn" onClick={()=>setComposer(false)}><X size={17}/></button></div>
       <label className="field-label">Social channel</label><select className="field" value={channel} onChange={e=>setChannel(e.target.value)}>{channels.map(c=><option key={c.id}>{c.name}</option>)}</select>
       <label className="field-label">Post content</label><textarea className="field" placeholder="What would you like to share?" value={body} onChange={e=>setBody(e.target.value)}/><div className="char-count">{body.length} characters</div>
-      <label className="field-label">Campaign (optional)</label><select className="field" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">No campaign</option>{campaigns.map(c=><option key={c.id} value={c.name}>{c.name}</option>)}</select>
+      <label className="field-label">Campaign (optional)</label><select className="field" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">No campaign</option>{campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <label className="field-label">Schedule date and time</label><input className="field" type="datetime-local" min={new Date().toISOString().slice(0,16)} value={scheduledAt} onChange={e=>setScheduledAt(e.target.value)}/>
       <div className="modal-footer"><span className="sub">Local prototype · no live publishing</span><div style={{display:"flex",gap:8}}><button className="btn" onClick={()=>savePost("Draft")}>Save draft</button><button className="btn primary" onClick={()=>savePost("Scheduled")}><Clock3 size={14}/> Schedule</button></div></div>
     </div></div>}
