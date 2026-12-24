@@ -69,7 +69,14 @@ export default function Home() {
   const [workspaceId,setWorkspaceId] = useState("");
   const [teamMembers,setTeamMembers] = useState<any[]>([]);
   const [inviteEmail,setInviteEmail] = useState("");
-  const [inviteUrl,setInviteUrl] = useState("");\n  const [approvalItems,setApprovalItems] = useState<any[]>([]);\n  const [inboxItems,setInboxItems] = useState<any[]>([]);\n  const [analyticsData,setAnalyticsData] = useState<any>(null);\n  const [automationItems,setAutomationItems] = useState<any[]>([]);\n  const [rssFeeds,setRssFeeds] = useState<any[]>([]);\n  const [automationName,setAutomationName] = useState("RSS publishing");\n  const [rssUrl,setRssUrl] = useState("");
+  const [inviteUrl,setInviteUrl] = useState("");
+  const [approvalItems,setApprovalItems] = useState<any[]>([]);
+  const [inboxItems,setInboxItems] = useState<any[]>([]);
+  const [analyticsData,setAnalyticsData] = useState<any>(null);
+  const [automationItems,setAutomationItems] = useState<any[]>([]);
+  const [rssFeeds,setRssFeeds] = useState<any[]>([]);
+  const [automationName,setAutomationName] = useState("RSS publishing");
+  const [rssUrl,setRssUrl] = useState("");
 
   useEffect(()=>{
     setPosts(safeLoad("flowbot-social-posts-v2",seedPosts));
@@ -316,7 +323,9 @@ export default function Home() {
     <main className="main"><header className="topbar"><div className="breadcrumb">Workspace <span style={{margin:"0 8px",color:"#c4c7ce"}}>/</span><strong style={{color:"#333b4b"}}>{title}</strong></div><div className="top-actions"><button className="btn hide-mobile" onClick={()=>setActive("team")}><Users size={14}/> Team</button><button className="btn primary" onClick={()=>setComposer(true)}><Plus size={15}/> Create post</button><button className="btn hide-mobile" onClick={signOut}>Sign out</button><div className="avatar">FB</div></div></header>
       <section className="content"><div className="page-head"><div><h1>{active==="overview"?"Good morning.":title}</h1><div className="sub">Plan, create and manage your social media workflow in one workspace.</div></div>{active==="overview"&&<button className="btn" onClick={()=>setActive("calendar")}><CalendarDays size={14}/> Open calendar</button>}</div>
         {active==="overview"&&renderOverview()}
-        {active==="posts"&&renderPosts()}\n        {active==="approvals"&&renderApprovals()}\n        {active==="inbox"&&renderInbox()}
+        {active==="posts"&&renderPosts()}
+        {active==="approvals"&&renderApprovals()}
+        {active==="inbox"&&renderInbox()}
         {active==="calendar"&&renderCalendar()}
         {active==="media"&&renderMedia()}
         {active==="campaigns"&&renderCampaigns()}
