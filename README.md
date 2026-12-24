@@ -1,40 +1,41 @@
 # FlowBot Social AI
 
-A standalone social media management application being built for the FlowBot ecosystem. It has its own repository, app runtime and PostgreSQL data model. It does not read or write FlowBot's production database.
+A standalone social media management application. It has its own repository, app runtime and PostgreSQL data model; it does not use FlowBot's production database.
 
-## Product scope
+The implementation is clean-room: it studies public product workflows and architecture patterns but does not copy Postiz source code, assets or branding. Postiz is AGPL-3.0; this repository retains its pre-existing MIT license.
 
-The goal is a clean-room social publishing platform inspired by the category and publicly observable workflows of products such as Postiz. This repository does not copy Postiz source code, assets, branding or proprietary implementation. Postiz is AGPL-3.0; this project retains its existing MIT license and uses an independent implementation.
+## Implemented foundation
 
-## Current workspace MVP
+- Responsive workspace dashboard, post composer, post list and monthly calendar.
+- Email/password registration and login using bcrypt password hashes and HTTP-only signed session cookies.
+- Workspace and membership records with server-side membership checks.
+- PostgreSQL-backed post, campaign, social-channel and media APIs.
+- Same-origin protection for mutating API requests.
+- X OAuth 2.0 Authorization Code + PKCE connection flow, encrypted access/refresh token storage and profile retrieval.
+- Text-only X publishing worker with token refresh, per-target outcomes and bounded exponential retry.
+- S3-compatible signed media uploads, metadata confirmation and signed preview URLs.
+- Configurable OpenAI-compatible AI draft endpoint.
+- Prisma schema, API documentation, deployment/security checklist and GitHub Actions CI.
 
-- Responsive workspace shell with overview and module navigation.
-- Post composer with draft creation, scheduling metadata, campaign assignment and status changes.
-- Posts list with search, review request, approval, mark-as-published and delete actions.
-- Monthly publishing calendar.
-- Local media library for image/video previews (5 MB per file in this prototype).
-- Campaign creation and post grouping.
-- Social profile list for Instagram, Facebook, LinkedIn, X, YouTube and TikTok.
-- Basic workspace activity counts and publishing-status analytics.
-- Local AI drafting template to validate the writing workflow.
-- Prisma/PostgreSQL data model for users, workspaces, memberships, social channels, posts, targets, publishing jobs, media, campaigns and audit events.
-- Provider adapter contract and PostgreSQL queue-claiming foundation.
-- GitHub Actions CI for Prisma validation, TypeScript checking and Next.js build.
+## Still not production-complete
 
-## Important current limitations
+- OAuth is implemented for X only. Instagram/Facebook, LinkedIn, TikTok, YouTube, Threads, Pinterest, Reddit and Bluesky need their own approved apps and adapters.
+- X publishing currently supports text-only posts. Media publishing and X analytics are not implemented.
+- Live platform analytics, comments/inbox management, RSS automations, evergreen queues and team invitation/approval workflow are not complete.
+- Media upload requires a configured S3-compatible bucket and correct bucket CORS rules.
+- The worker must run as a persistent background process on a worker-capable host. Vercel serverless functions are not a persistent worker.
+- The current dashboard still has some browser-local UI state; core posts, channels, campaigns and media APIs are database-backed.
+- Security hardening still needed before public SaaS: email verification, password reset, MFA, rate limiting, audit coverage, monitoring, backups and independent security review.
+- OAuth provider approval, production credentials, terms/privacy documents and deployment settings require the account owner.
 
-The UI prototype stores its interactive records in the current browser's localStorage. It is not yet multi-user or production-persistent. The social profiles are not authenticated OAuth connections; no live platform publishing or platform analytics are enabled. The AI drafting screen currently uses a local template, not an LLM. Media previews are browser-local and not uploaded to object storage. Team, automations and settings screens are scaffolds.
-
-Do not use this prototype to promise customers live publishing until authentication, workspace authorization, encrypted token storage, provider OAuth, publishing workers, media storage and platform compliance checks have been implemented and tested.
-
-## Run locally
+## Local development
 
 Requirements: Node.js 22+, npm and PostgreSQL.
 
 ```bash
 npm install
 cp .env.example .env
-# Set DATABASE_URL to a PostgreSQL database you control.
+# Configure DATABASE_URL, AUTH_SECRET and TOKEN_ENCRYPTION_KEY.
 npx prisma generate
 npx prisma db push
 npm run dev
@@ -42,16 +43,23 @@ npm run dev
 
 Open http://localhost:3000.
 
-## Validation
+## Background worker
 
 ```bash
-npm run typecheck
-npm run build
-npx prisma validate
+npm run worker
 ```
 
-GitHub Actions runs these checks on pushes and pull requests to `main`.
+Run this as a persistent worker process, not as a Vercel request handler. It processes due text-only X publishing jobs. Configure `X_CLIENT_ID`, optional `X_CLIENT_SECRET`, `X_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY` and PostgreSQL.
 
-## Architecture
+## Required environment variables
 
-See [architecture](docs/architecture.md), [provider integration contract](docs/provider-integration.md), [Postiz public research notes](docs/postiz-research.md), and [roadmap](docs/roadmap.md).
+See [.env.example](.env.example), [X OAuth setup](docs/x-oauth-setup.md) and [security/deployment checklist](docs/security-and-deployment.md).
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [API reference](docs/api.md)
+- [Feature matrix](docs/feature-matrix.md)
+- [Provider integration contract](docs/provider-integration.md)
+- [Postiz public research notes](docs/postiz-research.md)
+- [Roadmap](docs/roadmap.md)
