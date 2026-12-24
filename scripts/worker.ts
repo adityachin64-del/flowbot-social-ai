@@ -29,7 +29,7 @@ async function publishX(channel:{id:string;accessToken:string|null;refreshToken:
  return id;
 }
 
-async function publishProvider(channel:{id:string;provider:string;providerUserId:string|null;accessToken:string|null;refreshToken:string|null;tokenExpiresAt:Date|null},text:string):Promise<string>{
+async function publishProvider(channel:{id:string;provider:string;providerUserId:string|null;accessToken:string|null;refreshToken:string|null;tokenExpiresAt:Date|null},text:string,mediaUrls:string[]=[]):Promise<string>{
  if(!channel.accessToken)throw new Error("Connected account has no access token.");
  const token=decryptSecret(channel.accessToken);
  if(channel.provider==="x")return publishX(channel,text);
