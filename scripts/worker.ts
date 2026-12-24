@@ -29,9 +29,33 @@ async function publishX(channel:{id:string;accessToken:string|null;refreshToken:
  return id;
 }
 
-async function publishProvider(channel:{id:string;provider:string;providerUserId:string|null;accessToken:string|null;refreshToken:string|null;tokenExpiresAt:Date|null},text:string,mediaUrls:string[]=[]):Promise<string>{
+async function getProviderAccessToken(channel:{id:string;provider:string;accessToken:string|null;refreshToken:string|null;tokenExpiresAt:Date|null}):Promise<string>{
  if(!channel.accessToken)throw new Error("Connected account has no access token.");
- const token=decryptSecret(channel.accessToken);
+ const current=decryptSecret(channel.accessToken);
+ if(!channel.tokenExpiresAt||channel.tokenExpiresAt.getTime()>Date.now()+5*60_000)return current;
+ if(channel.provider==="meta"||channel.provider==="facebook"||channel.provider==="instagram")throw new Error("Meta Page token expired. Reconnect the Meta account.");
+ if(channel.provider==="linkedin"&&!channel.refreshToken)throw new Error("LinkedIn token expired. Reconnect the account.");
+ const clientId=process.env[channel.provider==="tiktok"?"TIKTOK_CLIENT_KEY":channel.provider==="youtube"?"GOOGLE_CLIENT_ID":channel.provider==="threads"?"THREADS_CLIENT_ID":"LINKEDIN_CLIENT_ID"];
+ const clientSecret=process.env[channel.provider==="tiktok"?"TIKTOK_CLIENT_SECRET":channel.provider==="youtube"?"GOOGLE_CLIENT_SECRET":channel.provider==="threads"?"THREADS_CLIENT_SECRET":"LINKEDIN_CLIENT_SECRET"];
+ let accessToken="",refreshToken=channel.refreshToken?decryptSecret(channel.refreshToken):undefined,expiresIn:number|undefined;
+ if(channel.provider==="threads"){
+  const url=new URL("https://graph.threads.net/refresh_access_token");url.searchParams.set("grant_type","th_refresh_token");url.searchParams.set("access_token",current);
+  const response=await fetch(url,{signal:AbortSignal.timeout(20000)});const data=await response.json().catch(()=>({}));if(!response.ok||!data.access_token)throw new Error("Threads token refresh failed.");accessToken=data.access_token;expiresIn=data.expires_in;
+ }else{
+  if(!clientId||!clientSecret||!refreshToken)throw new Error(channel.provider+" refresh credentials are unavailable.");
+  const form=new URLSearchParams({grant_type:"refresh_token",refresh_token:refreshToken,client_secret:clientSecret});
+  if(channel.provider==="tiktok")form.set("client_key",clientId);else form.set("client_id",clientId);
+  const endpoint=channel.provider==="tiktok"?"https://open.tiktokapis.com/v2/oauth/token/":channel.provider==="youtube"?"https://oauth2.googleapis.com/token":"https://www.linkedin.com/oauth/v2/accessToken";
+  const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:form,signal:AbortSignal.timeout(20000)});
+  const data=await response.json().catch(()=>({}));if(!response.ok||!data.access_token)throw new Error(channel.provider+" token refresh failed: "+JSON.stringify(data).slice(0,300));
+  accessToken=data.access_token;refreshToken=data.refresh_token??refreshToken;expiresIn=data.expires_in;
+ }
+ await prisma.socialChannel.update({where:{id:channel.id},data:{accessToken:encryptSecret(accessToken),refreshToken:refreshToken?encryptSecret(refreshToken):undefined,tokenExpiresAt:expiresIn?new Date(Date.now()+expiresIn*1000):null}});
+ return accessToken;
+}
+async function publishProvider(channel:{id:string;provider:string;providerUserId:string|null;accessToken:string|null;refreshToken:string|null;tokenExpiresAt:Date|null},text:string,mediaUrls:string[]=[]):Promise<string>{
+ if(channel.provider==="x")return publishX(channel,text);
+ const token=await getProviderAccessToken(channel);
  if(channel.provider==="x")return publishX(channel,text);
  if(channel.provider==="facebook"){
   if(!channel.providerUserId)throw new Error("Facebook Page ID is missing.");
