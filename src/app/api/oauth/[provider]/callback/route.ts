@@ -42,11 +42,14 @@ export async function GET(request:Request,{params}:{params:Promise<{provider:str
   const accessToken=token.access_token;const expiresIn=token.expires_in;
   if(provider==="meta"){
    const graph="https://graph.facebook.com/"+(process.env.META_GRAPH_VERSION??"v23.0");
-   const pagesResponse=await fetch(graph+"/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token="+encodeURIComponent(accessToken),{signal:AbortSignal.timeout(20000)});
+   const exchangeUrl=new URL(graph+"/oauth/access_token");exchangeUrl.searchParams.set("grant_type","fb_exchange_token");exchangeUrl.searchParams.set("client_id",clientId);exchangeUrl.searchParams.set("client_secret",clientSecret);exchangeUrl.searchParams.set("fb_exchange_token",accessToken);
+   const longResponse=await fetch(exchangeUrl,{signal:AbortSignal.timeout(20000)});const longToken=await longResponse.json().catch(()=>({})) as {access_token?:string;expires_in?:number};if(!longResponse.ok||!longToken.access_token)throw new Error("Could not exchange Meta token for a long-lived token.");
+   const userAccessToken=longToken.access_token;const pageTokenExpiry=longToken.expires_in;
+   const pagesResponse=await fetch(graph+"/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token="+encodeURIComponent(userAccessToken),{signal:AbortSignal.timeout(20000)});
    const pages=await pagesResponse.json().catch(()=>({})) as {data?:Array<{id:string;name:string;access_token:string;instagram_business_account?:{id:string;username?:string}}>};
    if(!pagesResponse.ok||!pages.data?.length)throw new Error("No Facebook Pages were returned. Grant Page access and retry.");
    for(const page of pages.data){
-    await storeChannel({workspaceId,provider:"facebook",id:page.id,name:page.name,accessToken:page.access_token,expiresIn,scopes:(token.scope??"").split(",").filter(Boolean)});
+    await storeChannel({workspaceId,provider:"facebook",id:page.id,name:page.name,accessToken:page.access_token,expiresIn:pageTokenExpiry,scopes:(token.scope??"").split(",").filter(Boolean)});
     const ig=page.instagram_business_account;
     if(ig)await storeChannel({workspaceId,provider:"instagram",id:ig.id,name:ig.username??"Instagram account",username:ig.username,accessToken:page.access_token,expiresIn,scopes:(token.scope??"").split(",").filter(Boolean)});
    }
@@ -66,10 +69,11 @@ export async function GET(request:Request,{params}:{params:Promise<{provider:str
    if(!response.ok||!profile.items?.length)throw new Error("No YouTube channel was found for this Google account.");
    for(const account of profile.items)await storeChannel({workspaceId,provider:"youtube",id:account.id,name:account.snippet.title,username:account.snippet.title,avatarUrl:account.snippet.thumbnails?.default?.url,accessToken,refreshToken:token.refresh_token,expiresIn,scopes:(token.scope??"").split(" ").filter(Boolean)});
   }else{
+   const longUrl=new URL("https://graph.threads.net/access_token");longUrl.searchParams.set("grant_type","th_exchange_token");longUrl.searchParams.set("client_secret",clientSecret);longUrl.searchParams.set("access_token",accessToken);const longResponse=await fetch(longUrl,{signal:AbortSignal.timeout(20000)});const longToken=await longResponse.json().catch(()=>({})) as {access_token?:string;expires_in?:number};if(longResponse.ok&&longToken.access_token){token.access_token=longToken.access_token;token.expires_in=longToken.expires_in;}
    const response=await fetch("https://graph.threads.net/v1.0/me?fields=id,username&access_token="+encodeURIComponent(accessToken),{signal:AbortSignal.timeout(15000)});
    const profile=await response.json().catch(()=>({})) as {id?:string;username?:string};
    if(!response.ok||!profile.id)throw new Error("Threads profile lookup failed.");
-   await storeChannel({workspaceId,provider:"threads",id:profile.id,name:profile.username??"Threads account",username:profile.username,accessToken,expiresIn,scopes:(token.scope??"").split(",").filter(Boolean)});
+   await storeChannel({workspaceId,provider:"threads",id:profile.id,name:profile.username??"Threads account",username:profile.username,accessToken:token.access_token,expiresIn:token.expires_in,scopes:(token.scope??"").split(",").filter(Boolean)});
   }
   clear();return NextResponse.redirect(new URL("/?oauth="+provider+"_connected",request.url));
  }catch(error){console.error(provider+" OAuth callback failed",error);clear();return NextResponse.redirect(new URL("/?oauth="+provider+"_failed",request.url));}
