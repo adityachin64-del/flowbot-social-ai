@@ -16,12 +16,12 @@
 ## Remaining before public production
 - [ ] Complete email verification, password reset, MFA/passkeys, login throttling and account recovery.
 - [ ] Move every remaining dashboard UI action from local state to database APIs.
-- [ ] Add team invitations, role-specific review approvals, comments and notifications.
-- [ ] Implement OAuth/publishing adapters for Instagram and Facebook (Meta review required), LinkedIn (Marketing Developer Platform access may require approval), TikTok, YouTube, Threads, Pinterest, Reddit and Bluesky.
+- [x] Workspace invitations and role-aware team membership.\n- [x] Approval request/decision API with review comments and audit events.\n- [x] Unified inbox data model and comment triage/assignment API (provider ingestion/replies still require adapters).
+- [x] Meta OAuth for Facebook Pages and linked Instagram professional accounts; Facebook Page text publishing adapter.\n- [x] LinkedIn OAuth and text publishing adapter (app/product permissions and live verification required).\n- [ ] Instagram media publishing, TikTok, YouTube and Threads OAuth/media publishing adapters; Pinterest, Reddit and Bluesky.
 - [ ] Implement provider-specific media uploads, formats, carousels, reels, shorts and video processing.
-- [ ] Add analytics ingestion from official platform APIs and normalized reporting.
-- [ ] Add comments and unified social inbox where provider APIs permit.
-- [ ] Add RSS automations, evergreen queue and event-triggered workflows.
+- [x] Normalized analytics snapshot schema, ingestion endpoint and workspace reporting API.\n- [ ] Official provider analytics collectors and scheduled sync jobs.
+- [x] Unified inbox persistence, listing, assignment, internal notes and triage status.\n- [ ] Provider comment ingestion, replies and moderation actions.
+- [x] RSS feed and evergreen automation configuration APIs, feed item parser and deduplication schema.\n- [ ] Persistent RSS polling, evergreen queue scheduler and event-triggered execution worker.
 - [ ] Add webhook subscriptions and delivery/reconciliation.
 - [ ] Add integration tests, end-to-end tests, rate limits, security headers, monitoring, backups and restore tests.
 - [ ] Deploy app, PostgreSQL, object storage and persistent worker; verify production OAuth callbacks and live publishing.
