@@ -19,5 +19,7 @@ export async function POST(request:Request){
  const post=await prisma.post.findFirst({where:{id:d.postId,workspaceId:d.workspaceId}});if(!post)return NextResponse.json({error:"Post not found"},{status:404});
  const approval=await prisma.approvalRequest.upsert({where:{postId:d.postId},create:{workspaceId:d.workspaceId,postId:d.postId,requestedById:user.id,note:d.note},update:{status:"PENDING",requestedById:user.id,decidedById:null,decidedAt:null,note:d.note}});
  await prisma.post.update({where:{id:post.id},data:{status:"PENDING_APPROVAL"}});
+ const approvers=await prisma.membership.findMany({where:{workspaceId:d.workspaceId,role:{in:["OWNER","ADMIN","APPROVER"]},userId:{not:user.id}},select:{userId:true}});
+ if(approvers.length)await prisma.notification.createMany({data:approvers.map(item=>({workspaceId:d.workspaceId,userId:item.userId,type:"APPROVAL_REQUESTED",title:"Post needs approval",body:"A post was submitted for review: "+(post.title??post.body.slice(0,120))}))});
  return NextResponse.json({approval},{status:201});
 }
