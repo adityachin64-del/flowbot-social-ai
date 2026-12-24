@@ -116,6 +116,7 @@ export default function Home() {
     if(!workspaceId){toast("Your workspace is still loading. Try again.");return;}
     try{
       const selected=channels.find(c=>c.name===channel);
+      if(status==="Scheduled"&&(!selected||!selected.connected||selected.name!=="X")){toast("Connect an X account before scheduling a live post. Other providers are not enabled yet.");return;}
       const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not save post.");
       const p=result.post;
