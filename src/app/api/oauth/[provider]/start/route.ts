@@ -17,7 +17,7 @@ export async function GET(request:Request,{params}:{params:Promise<{provider:str
  const state=randomBytes(32).toString("base64url");const jar=await cookies();const opts={httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax" as const,path:"/",maxAge:600};
  jar.set(provider+"_oauth_state",state,opts);jar.set(provider+"_oauth_workspace",workspaceId,opts);
  const url=new URL(config.authorize);url.searchParams.set("client_id",clientId);url.searchParams.set("redirect_uri",redirectUri);url.searchParams.set("response_type","code");url.searchParams.set("state",state);url.searchParams.set("scope",config.scopes.join(" "));
- if(provider==="meta")url.searchParams.set("auth_type","rerequest");
+ if(provider==="meta")url.searchParams.set("auth_type","rerequest");\n if(provider==="tiktok")url.searchParams.set("client_key",clientId);\n if(provider==="youtube"){url.searchParams.set("access_type","offline");url.searchParams.set("include_granted_scopes","true");url.searchParams.set("prompt","consent");}
  if(provider==="linkedin")url.searchParams.set("prompt","consent");
  return NextResponse.redirect(url);
 }
