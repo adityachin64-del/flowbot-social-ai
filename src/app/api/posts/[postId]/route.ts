@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getAuthUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+const patchInput=z.object({body:z.string().max(30000).optional(),title:z.string().max(200).nullable().optional(),status:z.enum(["DRAFT","PENDING_APPROVAL","SCHEDULED","CANCELLED"]).optional(),scheduledAt:z.string().datetime().nullable().optional()});
+export async function PATCH(request:Request,{params}:{params:Promise<{postId:string}>}){
+ const user=await getAuthUser();if(!user)return NextResponse.json({error:"Unauthenticated"},{status:401});
+ const {postId}=await params;const post=await prisma.post.findUnique({where:{id:postId},select:{id:true,workspaceId:true}});
+ if(!post)return NextResponse.json({error:"Post not found"},{status:404});
+ const member=await prisma.membership.findUnique({where:{userId_workspaceId:{userId:user.id,workspaceId:post.workspaceId}}});
+ if(!member||!["OWNER","ADMIN","EDITOR"].includes(member.role))return NextResponse.json({error:"Not allowed"},{status:403});
+ const parsed=patchInput.safeParse(await request.json());if(!parsed.success)return NextResponse.json({error:"Invalid post data"},{status:400});
+ const data=parsed.data;const date=data.scheduledAt?new Date(data.scheduledAt):data.scheduledAt===null?null:undefined;
+ if(data.status==="SCHEDULED"&&(!date||date<=new Date()))return NextResponse.json({error:"Choose a future schedule time."},{status:400});
+ const updated=await prisma.$transaction(async tx=>{
+  const value=await tx.post.update({where:{id:postId},data:{body:data.body,title:data.title,status:data.status,scheduledAt:date}});
+  if(data.status==="SCHEDULED"&&date){await tx.publishJob.upsert({where:{id:postId},create:{id:postId,postId,runAt:date},update:{status:"PENDING",runAt:date,attempts:0,lastError:null}});}
+  if(data.status==="CANCELLED")await tx.publishJob.updateMany({where:{postId,status:{in:["PENDING","PROCESSING"]}},data:{status:"CANCELLED"}});
+  return value;
+ });
+ await prisma.auditEvent.create({data:{workspaceId:post.workspaceId,actorId:user.id,action:"post.updated",entityType:"Post",entityId:postId}});
+ return NextResponse.json({post:updated});
+}
+export async function DELETE(_request:Request,{params}:{params:Promise<{postId:string}>}){
+ const user=await getAuthUser();if(!user)return NextResponse.json({error:"Unauthenticated"},{status:401});
+ const {postId}=await params;const post=await prisma.post.findUnique({where:{id:postId},select:{id:true,workspaceId:true}});
+ if(!post)return NextResponse.json({error:"Post not found"},{status:404});
+ const member=await prisma.membership.findUnique({where:{userId_workspaceId:{userId:user.id,workspaceId:post.workspaceId}}});
+ if(!member||!["OWNER","ADMIN","EDITOR"].includes(member.role))return NextResponse.json({error:"Not allowed"},{status:403});
+ await prisma.post.delete({where:{id:postId}});return NextResponse.json({ok:true});
+}
