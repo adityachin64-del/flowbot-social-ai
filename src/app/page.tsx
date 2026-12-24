@@ -27,11 +27,11 @@ const seedPosts: Post[] = [
   {id:"sample-2",body:"Your next campaign deserves a better plan. Build, review and publish from one workspace.",channel:"LinkedIn",status:"Draft",scheduledAt:"",createdAt:Date.now()-160000},
   {id:"sample-3",body:"Behind every great launch is a consistent story. What are you building this week?",channel:"X",status:"Published",scheduledAt:new Date(Date.now()-86400000).toISOString(),createdAt:Date.now()-240000},
 ];
-const navGroups = [
+const navGroups: { label: string; items: [string, string][] }[] = [
   {label:"WORKSPACE",items:[["Overview","overview"],["Calendar","calendar"],["Posts","posts"],["Media library","media"],["Campaigns","campaigns"],["Analytics","analytics"]]},
   {label:"PUBLISHING",items:[["Social channels","channels"],["Approvals","approvals"],["Automations","automations"]]},
   {label:"AI & TEAM",items:[["AI assistant","ai"],["Team","team"],["Settings","settings"]]},
-] as const;
+];
 const channelIcon = (name:string) => name==="Instagram"?<Instagram size={16}/>:name==="Facebook"?<Facebook size={16}/>:name==="LinkedIn"?<Linkedin size={16}/>:name==="YouTube"?<Video size={16}/>:<MessageSquareText size={16}/>;
 const dateLabel = (value:string) => value ? new Date(value).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "Not scheduled";
 const safeLoad = <T,>(key:string, fallback:T):T => { try { const v=localStorage.getItem(key); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
