@@ -66,6 +66,7 @@ export default function Home() {
   const [authName,setAuthName] = useState("");
   const [authError,setAuthError] = useState("");
   const [authBusy,setAuthBusy] = useState(false);
+  const [workspaceId,setWorkspaceId] = useState("");
 
   useEffect(()=>{
     setPosts(safeLoad("flowbot-social-posts-v2",seedPosts));
@@ -74,6 +75,26 @@ export default function Home() {
     setCampaigns(safeLoad("flowbot-social-campaigns-v2",[]));
     setLoaded(true);
   },[]);
+  useEffect(()=>{
+    if(authStatus!=="authenticated") return;
+    let cancelled=false;
+    (async()=>{
+      try{
+        const wr=await fetch("/api/workspaces");if(!wr.ok)throw new Error("Workspace unavailable");
+        const wd=await wr.json();const ws=wd.workspaces?.[0];if(!ws||cancelled)return;
+        setWorkspaceId(ws.id);
+        const [pr,cr,chr]=await Promise.all([
+          fetch("/api/posts?workspaceId="+encodeURIComponent(ws.id)),
+          fetch("/api/campaigns?workspaceId="+encodeURIComponent(ws.id)),
+          fetch("/api/channels?workspaceId="+encodeURIComponent(ws.id))
+        ]);
+        if(pr.ok){const d=await pr.json();setPosts((d.posts??[]).map((p:any)=>({id:p.id,body:p.body,channel:p.targets?.[0]?.channel?.name??"Unassigned",status:({DRAFT:"Draft",PENDING_APPROVAL:"Needs approval",SCHEDULED:"Scheduled",QUEUED:"Scheduled",PUBLISHING:"Scheduled",PUBLISHED:"Published",FAILED:"Failed",CANCELLED:"Failed"} as Record<string,Status>)[p.status]??"Draft",scheduledAt:p.scheduledAt??"",createdAt:new Date(p.createdAt).getTime(),campaign:p.campaign?.name}))); }
+        if(cr.ok){const d=await cr.json();setCampaigns((d.campaigns??[]).map((x:any)=>({id:x.id,name:x.name,goal:"Campaign",start:x.startsAt??"",end:x.endsAt??"",color:x.color})));}
+        if(chr.ok){const d=await chr.json();setChannels((d.channels??[]).map((x:any)=>({id:x.id,name:x.provider.charAt(0).toUpperCase()+x.provider.slice(1),handle:x.username??x.name,connected:Boolean(x.tokenExpiresAt||x.providerUserId)})));}
+      }catch(error){console.error("Workspace sync failed",error);}
+    })();
+    return ()=>{cancelled=true;};
+  },[authStatus]);
   useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-posts-v2",JSON.stringify(posts));},[posts,loaded]);
   useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-channels-v2",JSON.stringify(channels));},[channels,loaded]);
   useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-assets-v2",JSON.stringify(assets));},[assets,loaded]);
@@ -86,12 +107,19 @@ export default function Home() {
   const filteredPosts = useMemo(()=>posts.filter(p=>(active==="approvals"?p.status==="Needs approval":true) && (p.body.toLowerCase().includes(query.toLowerCase())||p.channel.toLowerCase().includes(query.toLowerCase()))),[posts,query,active]);
   const title = navGroups.flatMap(g=>g.items).find(i=>i[1]===active)?.[0] ?? "Overview";
   function toast(message:string){setNotice(message);window.setTimeout(()=>setNotice(""),3500);}
-  function savePost(status:Status){
+  async function savePost(status:Status){
     if(!body.trim()){toast("Write some content before saving.");return;}
     const date = scheduledAt ? new Date(scheduledAt).toISOString() : "";
     if(status==="Scheduled" && !date){toast("Choose a date and time to schedule this post.");return;}
-    setPosts(current=>[{id:crypto.randomUUID(),body:body.trim(),channel,status,scheduledAt:date,createdAt:Date.now(),campaign:campaign||undefined},...current]);
-    setBody("");setScheduledAt("");setCampaign("");setComposer(false);toast(status==="Scheduled"?"Post added to your local publishing queue.":"Draft saved in this browser.");
+    if(!workspaceId){toast("Your workspace is still loading. Try again.");return;}
+    try{
+      const selected=channels.find(c=>c.name===channel);
+      const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not save post.");
+      const p=result.post;
+      setPosts(current=>[{id:p.id,body:p.body,channel,status,scheduledAt:p.scheduledAt??"",createdAt:Date.now(),campaign:campaign||undefined},...current]);
+      setBody("");setScheduledAt("");setCampaign("");setComposer(false);toast(status==="Scheduled"?"Post saved to the database schedule.":"Draft saved to your workspace.");
+    }catch(error){toast(error instanceof Error?error.message:"Could not save post.");}
   }
   function changeStatus(id:string,status:Status){setPosts(current=>current.map(p=>p.id===id?{...p,status}:p));toast("Post status updated.");}
   function deletePost(id:string){setPosts(current=>current.filter(p=>p.id!==id));toast("Post deleted.");}
@@ -110,10 +138,16 @@ export default function Home() {
     }
     e.target.value="";
   }
-  function addChannel(){
+  async function addChannel(){
     if(!channelHandle.trim()){toast("Add the account handle or page name.");return;}
-    setChannels(c=>[{id:crypto.randomUUID(),name:channelName,handle:channelHandle.trim(),connected:false},...c.filter(x=>x.name!==channelName)]);
-    setChannelHandle("");setChannelModal(false);toast("Channel profile added. OAuth connection is not enabled yet.");
+    if(!workspaceId){toast("Your workspace is still loading.");return;}
+    try{
+      const provider=channelName.toLowerCase();
+      const response=await fetch("/api/channels",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,provider,name:channelName,username:channelHandle.trim()})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not add channel.");
+      setChannels(c=>[{id:result.channel.id,name:channelName,handle:channelHandle.trim(),connected:false},...c.filter(x=>x.name!==channelName)]);
+      setChannelHandle("");setChannelModal(false);toast("Channel profile saved. Complete OAuth to enable publishing.");
+    }catch(error){toast(error instanceof Error?error.message:"Could not add channel.");}
   }
   function generateDraft(){
     if(!aiPrompt.trim()){toast("Describe what you want to post about.");return;}
