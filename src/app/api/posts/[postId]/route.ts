@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-const patchInput=z.object({body:z.string().max(30000).optional(),title:z.string().max(200).nullable().optional(),status:z.enum(["DRAFT","PENDING_APPROVAL","SCHEDULED","CANCELLED"]).optional(),scheduledAt:z.string().datetime().nullable().optional()});
+const patchInput=z.object({body:z.string().max(30000).optional(),title:z.string().max(200).nullable().optional(),status:z.enum(["DRAFT","PENDING_APPROVAL","SCHEDULED","PUBLISHED","CANCELLED"]).optional(),scheduledAt:z.string().datetime().nullable().optional()});
 export async function PATCH(request:Request,{params}:{params:Promise<{postId:string}>}){
  const user=await getAuthUser();if(!user)return NextResponse.json({error:"Unauthenticated"},{status:401});
  const {postId}=await params;const post=await prisma.post.findUnique({where:{id:postId},select:{id:true,workspaceId:true}});
