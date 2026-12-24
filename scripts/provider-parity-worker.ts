@@ -9,8 +9,8 @@ async function requestJson(url:string,token:string,provider:string,init:RequestI
  return data;
 }
 async function saveMetric(channel:any,values:Record<string,unknown>,raw:unknown){
- const metric=(key:string)=>typeof values[key]==="number"?Math.max(0,Math.floor(values[key] as number)):undefined;
- if(!Object.values(values).some(v=>typeof v==="number"))return;
+ const metric=(key:string)=>typeof values[key]==="number"&&Number.isFinite(values[key] as number)?Math.max(0,Math.floor(values[key] as number)):undefined;
+ if(!Object.values(values).some(v=>typeof v==="number"&&Number.isFinite(v)))return;
  await prisma.socialMetric.create({data:{workspaceId:channel.workspaceId,channelId:channel.id,capturedAt:new Date(),followers:metric("followers"),impressions:metric("impressions"),reach:metric("reach"),likes:metric("likes"),comments:metric("comments"),shares:metric("shares"),clicks:metric("clicks"),raw:raw as any}});
 }
 async function upsertComment(channel:any,input:{id:string;postId?:string;author?:string;handle?:string;body:string;url?:string;createdAt?:string}){
