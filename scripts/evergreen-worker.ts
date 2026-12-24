@@ -5,7 +5,7 @@ async function runDueAutomations(){
  const automations=await prisma.socialAutomation.findMany({where:{enabled:true,type:"EVERGREEN"},take:100});
  for(const automation of automations){
   try{
-   const config=(automation.config??{}) as Record<string,unknown>;
+   const config=automation.config&&typeof automation.config==="object"&&!Array.isArray(automation.config)?automation.config as Record<string,unknown>:{};
    const postIds=Array.isArray(config.postIds)?config.postIds.filter((v):v is string=>typeof v==="string").slice(0,20):[];
    const channelIds=Array.isArray(config.channelIds)?config.channelIds.filter((v):v is string=>typeof v==="string").slice(0,20):[];
    const intervalHours=typeof config.intervalHours==="number"?Math.max(6,Math.min(8760,config.intervalHours)):24;
