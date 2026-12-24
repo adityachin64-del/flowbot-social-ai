@@ -19,7 +19,7 @@ async function getXAccessToken(channel:{id:string;accessToken:string|null;refres
  return token.access_token;
 }
 async function publishX(channel:{id:string;accessToken:string|null;refreshToken:string|null;tokenExpiresAt:Date|null},text:string){
- const accessToken=await getXAccessToken(channel);
+ if(!text.trim())throw new Error("X posts must contain text.");\n if(text.length>280)throw new Error("X text posts must be 280 characters or fewer in this initial adapter.");\n const accessToken=await getXAccessToken(channel);
  const response=await fetch("https://api.x.com/2/tweets",{method:"POST",headers:{authorization:"Bearer "+accessToken,"content-type":"application/json"},body:JSON.stringify({text}),signal:AbortSignal.timeout(25000)});
  const result=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error("X publish failed ("+response.status+"): "+JSON.stringify(result).slice(0,500));
