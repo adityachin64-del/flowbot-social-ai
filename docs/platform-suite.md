@@ -28,7 +28,7 @@ OAuth and publishing are separate. The current production-tested adapter remains
 
 ## Persistent workers
 - `npm run worker`: scheduled publishing worker.
-- `npm run rss-worker`: polls enabled RSS feeds every minute, deduplicates feed GUIDs and creates workspace drafts. It never auto-publishes a feed item.
+- `npm run rss-worker`: polls enabled RSS feeds every minute, deduplicates feed GUIDs and creates workspace drafts. It never auto-publishes a feed item.\n- `npm run evergreen-worker`: repeats configured source posts on the configured channel set at the chosen interval (minimum six hours).
 - `npm run provider-sync-worker`: polls Meta and Threads comments and supported Meta insight metrics every 15 minutes. Provider permissions, API version support and app review are required; unsupported metric queries are logged and skipped.
 - Run each process separately under a supervisor (Docker, systemd, Railway, Render worker, etc.). Do not run these as Vercel request handlers.
 - RSS hostnames are DNS-checked against private/reserved addresses and redirects are disabled. Keep outbound network egress controls enabled to mitigate DNS rebinding and infrastructure-specific SSRF risks.
