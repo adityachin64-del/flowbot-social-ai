@@ -49,6 +49,7 @@ model User {
   assignedComments SocialComment[] @relation("CommentAssignee")
   inboxNotes InboxNote[]
   automationsCreated SocialAutomation[]
+  notifications Notification[]
 }
 
 model Workspace {
@@ -69,6 +70,7 @@ model Workspace {
   comments    SocialComment[]
   automations SocialAutomation[]
   rssFeeds    RssFeed[]
+  notifications Notification[]
 }
 
 model Membership {
@@ -376,4 +378,19 @@ model RssFeedItem {
   feed        RssFeed  @relation(fields: [feedId], references: [id], onDelete: Cascade)
   @@unique([feedId, guid])
   @@index([feedId, processedAt])
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  type        String
+  title       String
+  body        String
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, readAt, createdAt])
+  @@index([workspaceId, createdAt])
 }
