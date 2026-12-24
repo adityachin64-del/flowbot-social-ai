@@ -21,6 +21,7 @@ const channelsSeed: Channel[] = [
   {id:"x",name:"X",handle:"Not connected",connected:false},
   {id:"yt",name:"YouTube",handle:"Not connected",connected:false},
   {id:"tt",name:"TikTok",handle:"Not connected",connected:false},
+  {id:"th",name:"Threads",handle:"Not connected",connected:false},
 ];
 const seedPosts: Post[] = [
   {id:"sample-1",body:"A simple workflow can save hours every week. Here's how we're rethinking social media operations.",channel:"Instagram",status:"Scheduled",scheduledAt:new Date(Date.now()+86400000).toISOString(),createdAt:Date.now()-80000},
