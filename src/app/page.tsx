@@ -1,74 +1,212 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Activity, BarChart3, CalendarDays, Check, ChevronDown, Clock3, FileText, HelpCircle, Image, Instagram, LayoutDashboard, Link2, MessageSquareText, Plus, Send, Settings, Sparkles, Users, Video, X } from "lucide-react";
+import { ChangeEvent, useEffect, useMemo, useState } from "react";
+import {
+  Activity, BarChart3, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
+  Clock3, FileText, HelpCircle, Image as ImageIcon, Instagram, LayoutDashboard,
+  Link2, MessageSquareText, Plus, Search, Send, Settings, Sparkles, Trash2,
+  Upload, Users, Video, X, Facebook, Linkedin, CalendarClock, WandSparkles
+} from "lucide-react";
 
-type Post = { id: string; body: string; channel: string; status: "Draft" | "Scheduled" | "Published"; date: string; createdAt: number };
-const initialPosts: Post[] = [
-  { id: "p1", body: "A simple workflow can save hours every week. Here's how we're rethinking social media operations.", channel: "Instagram", status: "Scheduled", date: "Today · 5:30 PM", createdAt: Date.now() - 1000 },
-  { id: "p2", body: "Your next campaign deserves a better plan. Build, review and publish from one workspace.", channel: "LinkedIn", status: "Draft", date: "Not scheduled", createdAt: Date.now() - 2000 },
-  { id: "p3", body: "Behind every great launch is a consistent story. What are you building this week?", channel: "X", status: "Published", date: "Yesterday · 11:00 AM", createdAt: Date.now() - 3000 }
+type Status = "Draft" | "Needs approval" | "Scheduled" | "Published" | "Failed";
+type Post = { id: string; body: string; channel: string; status: Status; scheduledAt: string; createdAt: number; campaign?: string };
+type Asset = { id: string; name: string; type: string; size: number; dataUrl: string; createdAt: number };
+type Campaign = { id: string; name: string; goal: string; start: string; end: string; color: string };
+type Channel = { id: string; name: string; handle: string; connected: boolean };
+const STORE = "flowbot-social-v2";
+const channelsSeed: Channel[] = [
+  {id:"ig",name:"Instagram",handle:"Not connected",connected:false},
+  {id:"fb",name:"Facebook",handle:"Not connected",connected:false},
+  {id:"li",name:"LinkedIn",handle:"Not connected",connected:false},
+  {id:"x",name:"X",handle:"Not connected",connected:false},
+  {id:"yt",name:"YouTube",handle:"Not connected",connected:false},
+  {id:"tt",name:"TikTok",handle:"Not connected",connected:false},
 ];
-const channelInfo = [{name:"Instagram",handle:"@flowbot",letter:"◎"},{name:"LinkedIn",handle:"FlowBot",letter:"in"},{name:"Facebook",handle:"FlowBot",letter:"f"},{name:"X",handle:"@flowbot",letter:"𝕏"}];
+const seedPosts: Post[] = [
+  {id:"sample-1",body:"A simple workflow can save hours every week. Here's how we're rethinking social media operations.",channel:"Instagram",status:"Scheduled",scheduledAt:new Date(Date.now()+86400000).toISOString(),createdAt:Date.now()-80000},
+  {id:"sample-2",body:"Your next campaign deserves a better plan. Build, review and publish from one workspace.",channel:"LinkedIn",status:"Draft",scheduledAt:"",createdAt:Date.now()-160000},
+  {id:"sample-3",body:"Behind every great launch is a consistent story. What are you building this week?",channel:"X",status:"Published",scheduledAt:new Date(Date.now()-86400000).toISOString(),createdAt:Date.now()-240000},
+];
+const navGroups = [
+  {label:"WORKSPACE",items:[["Overview","overview"],["Calendar","calendar"],["Posts","posts"],["Media library","media"],["Campaigns","campaigns"],["Analytics","analytics"]]},
+  {label:"PUBLISHING",items:[["Social channels","channels"],["Approvals","approvals"],["Automations","automations"]]},
+  {label:"AI & TEAM",items:[["AI assistant","ai"],["Team","team"],["Settings","settings"]]},
+] as const;
+const channelIcon = (name:string) => name==="Instagram"?<Instagram size={16}/>:name==="Facebook"?<Facebook size={16}/>:name==="LinkedIn"?<Linkedin size={16}/>:name==="YouTube"?<Video size={16}/>:<MessageSquareText size={16}/>;
+const dateLabel = (value:string) => value ? new Date(value).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : "Not scheduled";
+const safeLoad = <T,>(key:string, fallback:T):T => { try { const v=localStorage.getItem(key); return v ? JSON.parse(v) as T : fallback; } catch { return fallback; } };
 
 export default function Home() {
-  const [posts, setPosts] = useState<Post[]>(initialPosts);
-  const [composer, setComposer] = useState(false);
-  const [body, setBody] = useState("");
-  const [channel, setChannel] = useState("Instagram");
-  const [schedule, setSchedule] = useState("");
-  const [active, setActive] = useState("Overview");
-  const [notice, setNotice] = useState("");
-  useEffect(() => {
-    try { const saved = localStorage.getItem("flowbot-social-posts"); if (saved) setPosts(JSON.parse(saved)); } catch {}
-  }, []);
-  useEffect(() => { try { localStorage.setItem("flowbot-social-posts", JSON.stringify(posts)); } catch {} }, [posts]);
-  const scheduled = useMemo(() => posts.filter(p => p.status === "Scheduled").length, [posts]);
-  const published = useMemo(() => posts.filter(p => p.status === "Published").length, [posts]);
-  function savePost(status: Post["status"]) {
-    if (!body.trim()) { setNotice("Add some content before saving."); return; }
-    const date = schedule ? new Date(schedule).toLocaleString() : status === "Scheduled" ? "Today · 5:30 PM" : "Not scheduled";
-    setPosts(current => [{ id: crypto.randomUUID(), body: body.trim(), channel, status, date, createdAt: Date.now() }, ...current]);
-    setBody(""); setSchedule(""); setComposer(false); setNotice(status === "Scheduled" ? "Post added to your local schedule." : "Draft saved in this browser.");
-    window.setTimeout(() => setNotice(""), 3500);
+  const [active,setActive] = useState<string>("overview");
+  const [posts,setPosts] = useState<Post[]>(seedPosts);
+  const [channels,setChannels] = useState<Channel[]>(channelsSeed);
+  const [assets,setAssets] = useState<Asset[]>([]);
+  const [campaigns,setCampaigns] = useState<Campaign[]>([]);
+  const [composer,setComposer] = useState(false);
+  const [body,setBody] = useState("");
+  const [channel,setChannel] = useState("Instagram");
+  const [scheduledAt,setScheduledAt] = useState("");
+  const [campaign,setCampaign] = useState("");
+  const [query,setQuery] = useState("");
+  const [notice,setNotice] = useState("");
+  const [month,setMonth] = useState(new Date(new Date().getFullYear(),new Date().getMonth(),1));
+  const [campaignModal,setCampaignModal] = useState(false);
+  const [campaignName,setCampaignName] = useState("");
+  const [campaignGoal,setCampaignGoal] = useState("Brand awareness");
+  const [aiPrompt,setAiPrompt] = useState("");
+  const [aiResult,setAiResult] = useState("");
+  const [channelModal,setChannelModal] = useState(false);
+  const [channelName,setChannelName] = useState("Instagram");
+  const [channelHandle,setChannelHandle] = useState("");
+  const [loaded,setLoaded] = useState(false);
+
+  useEffect(()=>{
+    setPosts(safeLoad("flowbot-social-posts-v2",seedPosts));
+    setChannels(safeLoad("flowbot-social-channels-v2",channelsSeed));
+    setAssets(safeLoad("flowbot-social-assets-v2",[]));
+    setCampaigns(safeLoad("flowbot-social-campaigns-v2",[]));
+    setLoaded(true);
+  },[]);
+  useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-posts-v2",JSON.stringify(posts));},[posts,loaded]);
+  useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-channels-v2",JSON.stringify(channels));},[channels,loaded]);
+  useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-assets-v2",JSON.stringify(assets));},[assets,loaded]);
+  useEffect(()=>{if(loaded) localStorage.setItem("flowbot-social-campaigns-v2",JSON.stringify(campaigns));},[campaigns,loaded]);
+
+  const scheduled = posts.filter(p=>p.status==="Scheduled").length;
+  const published = posts.filter(p=>p.status==="Published").length;
+  const drafts = posts.filter(p=>p.status==="Draft").length;
+  const connected = channels.filter(c=>c.connected).length;
+  const filteredPosts = useMemo(()=>posts.filter(p=>(active==="approvals"?p.status==="Needs approval":true) && (p.body.toLowerCase().includes(query.toLowerCase())||p.channel.toLowerCase().includes(query.toLowerCase()))),[posts,query,active]);
+  const title = navGroups.flatMap(g=>g.items).find(i=>i[1]===active)?.[0] ?? "Overview";
+  function toast(message:string){setNotice(message);window.setTimeout(()=>setNotice(""),3500);}
+  function savePost(status:Status){
+    if(!body.trim()){toast("Write some content before saving.");return;}
+    const date = scheduledAt ? new Date(scheduledAt).toISOString() : "";
+    if(status==="Scheduled" && !date){toast("Choose a date and time to schedule this post.");return;}
+    setPosts(current=>[{id:crypto.randomUUID(),body:body.trim(),channel,status,scheduledAt:date,createdAt:Date.now(),campaign:campaign||undefined},...current]);
+    setBody("");setScheduledAt("");setCampaign("");setComposer(false);toast(status==="Scheduled"?"Post added to your local publishing queue.":"Draft saved in this browser.");
   }
-  const nav = [{label:"WORKSPACE",items:[["Overview",LayoutDashboard],["Calendar",CalendarDays],["Posts",FileText],["Media library",Image],["Analytics",BarChart3]] as const},{label:"MANAGE",items:[["Social channels",Link2],["Team",Users],["Automations",Activity]] as const},{label:"PREFERENCES",items:[["AI assistant",Sparkles],["Settings",Settings]] as const}];
+  function changeStatus(id:string,status:Status){setPosts(current=>current.map(p=>p.id===id?{...p,status}:p));toast("Post status updated.");}
+  function deletePost(id:string){setPosts(current=>current.filter(p=>p.id!==id));toast("Post deleted.");}
+  function createCampaign(){
+    if(!campaignName.trim()){toast("Enter a campaign name.");return;}
+    setCampaigns(c=>[{id:crypto.randomUUID(),name:campaignName.trim(),goal:campaignGoal,start:new Date().toISOString().slice(0,10),end:"",color:"#6558e8"},...c]);
+    setCampaignName("");setCampaignModal(false);toast("Campaign created.");
+  }
+  async function uploadFiles(e:ChangeEvent<HTMLInputElement>){
+    const files=Array.from(e.target.files??[]);
+    for(const file of files){
+      if(!file.type.startsWith("image/")&&!file.type.startsWith("video/")){toast("Only image and video files are supported.");continue;}
+      if(file.size>5*1024*1024){toast("Each demo upload must be under 5 MB.");continue;}
+      const dataUrl=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(file);});
+      setAssets(current=>[{id:crypto.randomUUID(),name:file.name,type:file.type,size:file.size,dataUrl,createdAt:Date.now()},...current]);
+    }
+    e.target.value="";
+  }
+  function addChannel(){
+    if(!channelHandle.trim()){toast("Add the account handle or page name.");return;}
+    setChannels(c=>[{id:crypto.randomUUID(),name:channelName,handle:channelHandle.trim(),connected:false},...c.filter(x=>x.name!==channelName)]);
+    setChannelHandle("");setChannelModal(false);toast("Channel profile added. OAuth connection is not enabled yet.");
+  }
+  function generateDraft(){
+    if(!aiPrompt.trim()){toast("Describe what you want to post about.");return;}
+    const subject=aiPrompt.trim();
+    setAiResult("Here's a starting point for your "+channel+" post:\n\n"+subject+"\n\nShare one useful insight, show a real example, and invite your audience to join the conversation.\n\nWhat would you add to this?");
+  }
+  const monthDays = useMemo(()=>{
+    const first=new Date(month.getFullYear(),month.getMonth(),1);
+    const start=new Date(first);start.setDate(1-first.getDay());
+    return Array.from({length:42},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return d;});
+  },[month]);
+  const postsForDay=(d:Date)=>posts.filter(p=>p.scheduledAt&&new Date(p.scheduledAt).toDateString()===d.toDateString());
+  const isSameMonth=(d:Date)=>d.getMonth()===month.getMonth();
+  const dayName=(d:Date)=>d.toLocaleDateString([],{weekday:"short"});
+  const fmtSize=(n:number)=>n<1024*1024?Math.round(n/1024)+" KB":(n/1024/1024).toFixed(1)+" MB";
+
+  const renderOverview=()=> <><div className="metrics">
+    <div className="metric"><div className="metric-label">Total posts <FileText size={15}/></div><div className="metric-value">{posts.length.toString().padStart(2,"0")}</div><div className="metric-foot">In this workspace</div></div>
+    <div className="metric"><div className="metric-label">Scheduled <Clock3 size={15}/></div><div className="metric-value">{scheduled.toString().padStart(2,"0")}</div><div className="metric-foot">In your queue</div></div>
+    <div className="metric"><div className="metric-label">Published <Send size={15}/></div><div className="metric-value">{published.toString().padStart(2,"0")}</div><div className="metric-foot">Marked as published</div></div>
+    <div className="metric"><div className="metric-label">Connected channels <Link2 size={15}/></div><div className="metric-value">{connected.toString().padStart(2,"0")}</div><div className="metric-foot">Live OAuth connections only</div></div>
+  </div><div className="dashboard-grid">
+    <div className="panel"><div className="panel-head"><div><div className="panel-title">Recent posts</div><div className="panel-note">Drafts, scheduled content and publishing activity</div></div><button className="btn" onClick={()=>setActive("posts")}>View all</button></div>
+      {posts.slice(0,6).map(p=><div className="post-row" key={p.id}><div className="post-icon">{channelIcon(p.channel)}</div><div className="post-copy"><strong>{p.body.slice(0,86)}{p.body.length>86?"…":""}</strong><span>{p.channel} · {p.scheduledAt?dateLabel(p.scheduledAt):"No schedule"}</span></div><span className={"status "+p.status.toLowerCase().replaceAll(" ","-")}>{p.status}</span></div>)}
+      {!posts.length&&<div className="empty">No posts yet. Create your first post.</div>}
+    </div><div className="panel"><div className="panel-head"><div><div className="panel-title">Social channels</div><div className="panel-note">Publishing destinations</div></div><button className="btn" onClick={()=>setActive("channels")}>Manage</button></div>
+      <div className="channel-list">{channels.slice(0,5).map(c=><div className="channel" key={c.id}><div className="channel-logo">{channelIcon(c.name)}</div><div className="channel-info"><strong>{c.name}</strong><span>{c.handle}</span></div><span className={c.connected?"connected":"not-connected"}>{c.connected?"Connected":"Not connected"}</span></div>)}</div>
+      <button className="btn" style={{width:"100%",justifyContent:"center",marginTop:18}} onClick={()=>setActive("channels")}><Plus size={14}/> Manage channels</button>
+    </div></div><div className="quick-actions">
+      <button className="quick" onClick={()=>setComposer(true)}><Plus size={17}/><strong>Create a post</strong><span>Write content and prepare it for your channels.</span></button>
+      <button className="quick" onClick={()=>setActive("calendar")}><CalendarDays size={17}/><strong>Plan your calendar</strong><span>Review scheduled content across the month.</span></button>
+      <button className="quick" onClick={()=>setActive("ai")}><Sparkles size={17}/><strong>Write with AI</strong><span>Start a caption or platform-specific draft.</span></button>
+    </div></>;
+
+  const renderPosts=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">{active==="approvals"?"Approval inbox":"All posts"}</div><div className="panel-note">{active==="approvals"?"Review content before it is ready to publish.":"Manage drafts, scheduled posts and published content."}</div></div><button className="btn primary" onClick={()=>setComposer(true)}><Plus size={14}/> Create post</button></div>
+    <div className="toolbar"><div className="searchbox"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search posts or channels"/></div><span className="panel-note">{filteredPosts.length} posts</span></div>
+    {filteredPosts.map(p=><div className="post-row post-row-large" key={p.id}><div className="post-icon">{channelIcon(p.channel)}</div><div className="post-copy"><strong>{p.body}</strong><span>{p.channel} · {p.scheduledAt?dateLabel(p.scheduledAt):"No schedule"}{p.campaign?" · "+p.campaign:""}</span></div><span className={"status "+p.status.toLowerCase().replaceAll(" ","-")}>{p.status}</span><div className="row-actions">
+      {p.status==="Draft"&&<button className="btn small" onClick={()=>changeStatus(p.id,"Needs approval")}>Request review</button>}
+      {p.status==="Needs approval"&&<button className="btn small" onClick={()=>changeStatus(p.id,"Scheduled")}>Approve</button>}
+      {p.status==="Scheduled"&&<button className="btn small" onClick={()=>changeStatus(p.id,"Published")}>Mark published</button>}
+      <button className="icon-btn danger" aria-label="Delete post" onClick={()=>deletePost(p.id)}><Trash2 size={15}/></button>
+    </div></div>)}
+    {!filteredPosts.length&&<div className="empty">No matching posts found.</div>}
+  </div>;
+
+  const renderCalendar=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Publishing calendar</div><div className="panel-note">Your planned content by date</div></div><div className="calendar-controls"><button className="icon-btn" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()-1,1))}><ChevronLeft size={17}/></button><strong>{month.toLocaleDateString([],{month:"long",year:"numeric"})}</strong><button className="icon-btn" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()+1,1))}><ChevronRight size={17}/></button><button className="btn small" onClick={()=>setMonth(new Date(new Date().getFullYear(),new Date().getMonth(),1))}>Today</button></div></div>
+    <div className="calendar-grid">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=><div className="calendar-weekday" key={d}>{d}</div>)}{monthDays.map((d,i)=><div className={"calendar-day "+(!isSameMonth(d)?"muted-day":"")} key={i}><span>{d.getDate()}</span>{postsForDay(d).slice(0,2).map(p=><button className="calendar-event" key={p.id} title={p.body} onClick={()=>{setActive("posts");setQuery(p.body.slice(0,20));}}>{p.channel}: {p.body.slice(0,22)}</button>)}</div>)}</div>
+  </div>;
+
+  const renderMedia=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Media library</div><div className="panel-note">Keep creative assets together. Demo storage is limited to this browser.</div></div><label className="btn primary upload-btn"><Upload size={14}/> Upload files<input type="file" accept="image/*,video/*" multiple onChange={uploadFiles}/></label></div>
+    <div className="media-grid">{assets.map(a=><div className="media-card" key={a.id}><div className="media-preview">{a.type.startsWith("image/")?<img src={a.dataUrl} alt={a.name}/>:<video src={a.dataUrl} controls/>}</div><div className="media-meta"><strong title={a.name}>{a.name}</strong><span>{fmtSize(a.size)}</span></div><button className="icon-btn danger" onClick={()=>setAssets(current=>current.filter(x=>x.id!==a.id))}><Trash2 size={14}/></button></div>)}</div>
+    {!assets.length&&<div className="empty"><ImageIcon size={28}/><p>Your media library is empty.</p><span>Upload images or videos up to 5 MB for this local prototype.</span></div>}
+  </div>;
+
+  const renderCampaigns=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Campaigns</div><div className="panel-note">Group posts around launches, promotions and content themes.</div></div><button className="btn primary" onClick={()=>setCampaignModal(true)}><Plus size={14}/> New campaign</button></div>
+    {campaigns.map(c=><div className="campaign-row" key={c.id}><div className="campaign-dot" style={{background:c.color}}/><div className="post-copy"><strong>{c.name}</strong><span>{c.goal} · Started {c.start}</span></div><span className="status">{posts.filter(p=>p.campaign===c.name).length} posts</span><button className="icon-btn danger" onClick={()=>setCampaigns(current=>current.filter(x=>x.id!==c.id))}><Trash2 size={15}/></button></div>)}
+    {!campaigns.length&&<div className="empty">No campaigns yet. Create one to organize your content.</div>}
+  </div>;
+
+  const renderChannels=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Social accounts</div><div className="panel-note">Add account profiles now; secure provider OAuth connections are a separate integration step.</div></div><button className="btn primary" onClick={()=>setChannelModal(true)}><Plus size={14}/> Add account</button></div>
+    {channels.map(c=><div className="channel-row" key={c.id}><div className="channel-logo">{channelIcon(c.name)}</div><div className="channel-info"><strong>{c.name}</strong><span>{c.handle}</span></div><span className={c.connected?"connected":"not-connected"}>{c.connected?"Connected":"OAuth not configured"}</span><button className="btn small" onClick={()=>toast("Connect "+c.name+" by configuring its official OAuth app credentials.")}>Connect</button><button className="icon-btn danger" onClick={()=>setChannels(current=>current.filter(x=>x.id!==c.id))}><Trash2 size={15}/></button></div>)}
+    <div className="integration-note"><strong>Platform integration status</strong><p>Profiles added here are not authenticated accounts. No posts are sent to Instagram, Facebook, LinkedIn, X, YouTube or TikTok until official OAuth and publishing adapters are configured.</p></div>
+  </div>;
+
+  const renderAnalytics=()=> <><div className="metrics"><div className="metric"><div className="metric-label">Posts created</div><div className="metric-value">{posts.length}</div><div className="metric-foot">Workspace total</div></div><div className="metric"><div className="metric-label">Published status</div><div className="metric-value">{published}</div><div className="metric-foot">Locally marked published</div></div><div className="metric"><div className="metric-label">Draft backlog</div><div className="metric-value">{drafts}</div><div className="metric-foot">Ready for review</div></div><div className="metric"><div className="metric-label">Media assets</div><div className="metric-value">{assets.length}</div><div className="metric-foot">Stored in this browser</div></div></div><div className="panel"><div className="panel-title">Publishing activity</div><div className="panel-note">Activity counts from your workspace records. Reach, impressions and engagement require live platform analytics permissions.</div><div className="bar-list">{[{label:"Drafts",value:drafts},{label:"Scheduled",value:scheduled},{label:"Published",value:published},{label:"Needs approval",value:posts.filter(p=>p.status==="Needs approval").length}].map(x=><div className="bar-row" key={x.label}><span>{x.label}</span><div className="bar-track"><div className="bar-fill" style={{width:(posts.length?Math.max(3,x.value/posts.length*100):0)+"%"}}/></div><strong>{x.value}</strong></div>)}</div></div></>;
+
+  const renderAI=()=> <div className="panel ai-panel"><div className="ai-heading"><div className="ai-icon"><WandSparkles size={22}/></div><div><div className="panel-title">AI content studio</div><div className="panel-note">Turn a topic into a first-draft social post.</div></div></div><label className="field-label">What do you want to communicate?</label><textarea className="field ai-prompt" value={aiPrompt} onChange={e=>setAiPrompt(e.target.value)} placeholder="Example: Announce our new AI-powered social media scheduler for small businesses."/><label className="field-label">Target platform</label><select className="field" value={channel} onChange={e=>setChannel(e.target.value)}>{channels.map(c=><option key={c.id}>{c.name}</option>)}</select><button className="btn primary" style={{marginTop:14}} onClick={generateDraft}><Sparkles size={14}/> Generate draft</button>{aiResult&&<div className="ai-result"><div className="panel-head"><strong>Draft suggestion</strong><button className="btn small" onClick={()=>{setBody(aiResult);setComposer(true);}}>Use in composer</button></div><p>{aiResult}</p></div>}<div className="integration-note"><strong>Current mode</strong><p>This starter uses a local drafting template, not an LLM call. Connect an AI provider to enable real generation, brand voice, reusable prompts and image generation.</p></div></div>;
+
+  const renderPlaceholder=(heading:string,desc:string)=> <div className="panel"><div className="panel-title">{heading}</div><p className="panel-note">{desc}</p><div className="empty">This module is scaffolded for the next integration milestone.</div></div>;
+
   return <div className="shell">
-    <aside className="sidebar">
-      <div className="brand"><div className="brand-mark">F</div>flowbot <span style={{fontWeight:500,color:"#7d8493"}}>social</span></div>
-      <div className="workspace-switch"><div className="workspace-avatar">F</div><div style={{flex:1}}><strong style={{fontSize:12,display:"block"}}>FlowBot workspace</strong><span style={{fontSize:10,color:"#858b99"}}>Free workspace</span></div><ChevronDown size={15}/></div>
-      {nav.map(group=><div key={group.label}><div className="nav-label">{group.label}</div><div className="nav">{group.items.map(([label,Icon])=><button key={label} className={active===label?"active":""} onClick={()=>{setActive(label);if(label!=="Overview")setNotice(label+" module is being built in the next milestone.");}}><Icon size={16}/>{label}</button>)}</div></div>)}
-      <div className="sidebar-bottom"><div className="nav"><button onClick={()=>setNotice("Help centre is coming soon.")}><HelpCircle size={16}/>Help centre</button></div><div style={{display:"flex",alignItems:"center",gap:10,padding:"14px 10px 0"}}><div className="avatar">FB</div><div><strong style={{fontSize:11,display:"block"}}>Workspace owner</strong><span style={{fontSize:10,color:"#858b99"}}>owner@flowbot.ai</span></div></div></div>
+    <aside className="sidebar"><div className="brand"><div className="brand-mark">F</div>flowbot <span style={{fontWeight:500,color:"#7d8493"}}>social</span></div>
+      <div className="workspace-switch"><div className="workspace-avatar">F</div><div style={{flex:1}}><strong style={{fontSize:12,display:"block"}}>FlowBot workspace</strong><span style={{fontSize:10,color:"#858b99"}}>Standalone workspace</span></div><ChevronDown size={15}/></div>
+      {navGroups.map(group=><div key={group.label}><div className="nav-label">{group.label}</div><div className="nav">{group.items.map(([label,key])=><button key={key} className={active===key?"active":""} onClick={()=>{setActive(key);setQuery("");}}>{key==="overview"?<LayoutDashboard size={16}/>:key==="calendar"?<CalendarDays size={16}/>:key==="posts"?<FileText size={16}/>:key==="media"?<ImageIcon size={16}/>:key==="campaigns"?<CalendarClock size={16}/>:key==="analytics"?<BarChart3 size={16}/>:key==="channels"?<Link2 size={16}/>:key==="approvals"?<Check size={16}/>:key==="automations"?<Activity size={16}/>:key==="ai"?<Sparkles size={16}/>:key==="team"?<Users size={16}/>:<Settings size={16}/>} {label}</button>)}</div></div>)}
+      <div className="sidebar-bottom"><div className="nav"><button onClick={()=>toast("Help documentation is being prepared.")}><HelpCircle size={16}/>Help centre</button></div><div style={{display:"flex",alignItems:"center",gap:10,padding:"14px 10px 0"}}><div className="avatar">FB</div><div><strong style={{fontSize:11,display:"block"}}>Workspace owner</strong><span style={{fontSize:10,color:"#858b99"}}>Local demo workspace</span></div></div></div>
     </aside>
-    <main className="main">
-      <header className="topbar"><div className="breadcrumb">Workspace <span style={{margin:"0 8px",color:"#c4c7ce"}}>/</span><strong style={{color:"#333b4b"}}>{active}</strong></div><div className="top-actions"><button className="btn hide-mobile" onClick={()=>setNotice("Invite flow will be enabled with team authentication.")}><Users size={14}/> Invite team</button><button className="btn primary" onClick={()=>setComposer(true)}><Plus size={15}/> Create post</button><div className="avatar">FB</div></div></header>
-      <section className="content">
-        <div className="page-head"><div><h1>{active==="Overview"?"Good morning.":active}</h1><div className="sub">Your social media activity, content and publishing workflow in one place.</div></div><button className="btn" onClick={()=>setNotice("Workspace timezone: Asia/Kolkata")}><CalendarDays size={14}/> This week <ChevronDown size={13}/></button></div>
-        <div className="metrics">
-          <div className="metric"><div className="metric-label">Total posts <FileText size={15}/></div><div className="metric-value">{posts.length.toString().padStart(2,"0")}</div><div className="metric-foot">Across your workspace</div></div>
-          <div className="metric"><div className="metric-label">Scheduled <Clock3 size={15}/></div><div className="metric-value">{scheduled.toString().padStart(2,"0")}</div><div className="metric-foot">Waiting to be published</div></div>
-          <div className="metric"><div className="metric-label">Published <Send size={15}/></div><div className="metric-value">{published.toString().padStart(2,"0")}</div><div className="metric-foot">Successful posts</div></div>
-          <div className="metric"><div className="metric-label">Connected channels <Link2 size={15}/></div><div className="metric-value">04</div><div className="metric-foot">Demo connections · not live</div></div>
-        </div>
-        <div className="dashboard-grid">
-          <div className="panel"><div className="panel-head"><div><div className="panel-title">Recent posts</div><div className="panel-note" style={{marginTop:4}}>Track drafts, scheduled content and publishing activity</div></div><button className="btn" onClick={()=>setActive("Posts")}>View all</button></div>
-            {posts.slice(0,5).map(post=><div className="post-row" key={post.id}><div className="post-icon">{post.channel==="Instagram"?<Instagram size={17}/>:post.channel==="LinkedIn"?<span style={{fontWeight:800,fontSize:12}}>in</span>:<MessageSquareText size={16}/>}</div><div className="post-copy"><strong>{post.body.slice(0,88)}{post.body.length>88?"…":""}</strong><span>{post.channel} · {post.date}</span></div><span className={"status "+post.status.toLowerCase()}>{post.status}</span></div>)}
-            {!posts.length&&<div className="empty">No posts yet. Create your first post to get started.</div>}
-          </div>
-          <div className="panel"><div className="panel-head"><div><div className="panel-title">Social channels</div><div className="panel-note" style={{marginTop:4}}>Your connected publishing destinations</div></div><button className="btn" onClick={()=>{setActive("Social channels");setNotice("Connectors will be activated after OAuth credentials are configured.");}}>Manage</button></div>
-            <div className="channel-list">{channelInfo.map(c=><div className="channel" key={c.name}><div className="channel-logo">{c.letter}</div><div className="channel-info"><strong>{c.name}</strong><span>{c.handle}</span></div><span className="connected">Demo</span></div>)}</div>
-            <button className="btn" style={{width:"100%",justifyContent:"center",marginTop:18}} onClick={()=>{setActive("Social channels");setNotice("Real account connection requires provider OAuth setup.");}}><Plus size={14}/> Connect a channel</button>
-          </div>
-        </div>
-        <div className="quick-actions"><button className="quick" onClick={()=>setComposer(true)}><Plus size={17}/><strong>Create a post</strong><span>Write once and prepare content for each channel.</span></button><button className="quick" onClick={()=>setActive("Calendar")}><CalendarDays size={17}/><strong>Plan your calendar</strong><span>See upcoming content and publishing slots.</span></button><button className="quick" onClick={()=>setActive("AI assistant")}><Sparkles size={17}/><strong>Write with AI</strong><span>Generate captions, hooks and platform variants.</span></button></div>
-        {notice&&<div style={{marginTop:17,padding:"11px 14px",background:"#f0efff",color:"#5145c5",borderRadius:9,fontSize:12,display:"flex",justifyContent:"space-between"}}>{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
+    <main className="main"><header className="topbar"><div className="breadcrumb">Workspace <span style={{margin:"0 8px",color:"#c4c7ce"}}>/</span><strong style={{color:"#333b4b"}}>{title}</strong></div><div className="top-actions"><button className="btn hide-mobile" onClick={()=>setActive("team")}><Users size={14}/> Team</button><button className="btn primary" onClick={()=>setComposer(true)}><Plus size={15}/> Create post</button><div className="avatar">FB</div></div></header>
+      <section className="content"><div className="page-head"><div><h1>{active==="overview"?"Good morning.":title}</h1><div className="sub">Plan, create and manage your social media workflow in one workspace.</div></div>{active==="overview"&&<button className="btn" onClick={()=>setActive("calendar")}><CalendarDays size={14}/> Open calendar</button>}</div>
+        {active==="overview"&&renderOverview()}
+        {(active==="posts"||active==="approvals")&&renderPosts()}
+        {active==="calendar"&&renderCalendar()}
+        {active==="media"&&renderMedia()}
+        {active==="campaigns"&&renderCampaigns()}
+        {active==="channels"&&renderChannels()}
+        {active==="analytics"&&renderAnalytics()}
+        {active==="ai"&&renderAI()}
+        {active==="automations"&&renderPlaceholder("Publishing automations","Set up evergreen queues, RSS-to-social rules and event-triggered publishing.")}
+        {active==="team"&&renderPlaceholder("Team workspace","Invite collaborators, assign roles and configure content approvals.")}
+        {active==="settings"&&renderPlaceholder("Workspace settings","Manage workspace profile, timezone, security, integrations and billing.")}
+        {notice&&<div className="notice">{notice}<button onClick={()=>setNotice("")}><X size={14}/></button></div>}
       </section>
     </main>
-    {composer&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setComposer(false);}}><div className="modal"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><h2>Create a post</h2><div className="sub">Prepare content for your social channels.</div></div><button className="btn" onClick={()=>setComposer(false)}><X size={15}/></button></div>
-      <label className="field-label">Social channel</label><select className="field" value={channel} onChange={e=>setChannel(e.target.value)}>{channelInfo.map(c=><option key={c.name}>{c.name}</option>)}</select>
-      <label className="field-label">Post content</label><textarea className="field" placeholder="What would you like to share?" value={body} onChange={e=>setBody(e.target.value)}/><div style={{fontSize:10,color:"#858b99",textAlign:"right",marginTop:5}}>{body.length} characters</div>
-      <label className="field-label">Schedule date and time (optional)</label><input className="field" type="datetime-local" value={schedule} onChange={e=>setSchedule(e.target.value)}/>
-      <div className="modal-footer"><span className="sub">Saved locally in this browser for now.</span><div style={{display:"flex",gap:8}}><button className="btn" onClick={()=>savePost("Draft")}>Save draft</button><button className="btn primary" onClick={()=>savePost("Scheduled")}><Check size={14}/> {schedule?"Schedule post":"Add to queue"}</button></div></div>
+    {composer&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setComposer(false);}}><div className="modal"><div className="modal-top"><div><h2>Create a post</h2><div className="sub">Write content and save it as a draft or schedule it.</div></div><button className="icon-btn" onClick={()=>setComposer(false)}><X size={17}/></button></div>
+      <label className="field-label">Social channel</label><select className="field" value={channel} onChange={e=>setChannel(e.target.value)}>{channels.map(c=><option key={c.id}>{c.name}</option>)}</select>
+      <label className="field-label">Post content</label><textarea className="field" placeholder="What would you like to share?" value={body} onChange={e=>setBody(e.target.value)}/><div className="char-count">{body.length} characters</div>
+      <label className="field-label">Campaign (optional)</label><select className="field" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">No campaign</option>{campaigns.map(c=><option key={c.id} value={c.name}>{c.name}</option>)}</select>
+      <label className="field-label">Schedule date and time</label><input className="field" type="datetime-local" min={new Date().toISOString().slice(0,16)} value={scheduledAt} onChange={e=>setScheduledAt(e.target.value)}/>
+      <div className="modal-footer"><span className="sub">Local prototype · no live publishing</span><div style={{display:"flex",gap:8}}><button className="btn" onClick={()=>savePost("Draft")}>Save draft</button><button className="btn primary" onClick={()=>savePost("Scheduled")}><Clock3 size={14}/> Schedule</button></div></div>
     </div></div>}
+    {campaignModal&&<div className="modal-backdrop"><div className="modal"><div className="modal-top"><h2>New campaign</h2><button className="icon-btn" onClick={()=>setCampaignModal(false)}><X size={17}/></button></div><label className="field-label">Campaign name</label><input className="field" value={campaignName} onChange={e=>setCampaignName(e.target.value)} placeholder="e.g. Product launch Q1"/><label className="field-label">Primary goal</label><select className="field" value={campaignGoal} onChange={e=>setCampaignGoal(e.target.value)}>{["Brand awareness","Engagement","Lead generation","Product launch","Traffic","Community"].map(g=><option key={g}>{g}</option>)}</select><div className="modal-footer"><span className="sub">Organize related posts together.</span><button className="btn primary" onClick={createCampaign}>Create campaign</button></div></div></div>}
+    {channelModal&&<div className="modal-backdrop"><div className="modal"><div className="modal-top"><h2>Add social profile</h2><button className="icon-btn" onClick={()=>setChannelModal(false)}><X size={17}/></button></div><label className="field-label">Platform</label><select className="field" value={channelName} onChange={e=>setChannelName(e.target.value)}>{channelsSeed.map(c=><option key={c.id}>{c.name}</option>)}</select><label className="field-label">Account handle or page name</label><input className="field" value={channelHandle} onChange={e=>setChannelHandle(e.target.value)} placeholder="@yourbrand or Page name"/><div className="modal-footer"><span className="sub">This does not authenticate the account.</span><button className="btn primary" onClick={addChannel}>Add profile</button></div></div></div>}
   </div>;
 }
