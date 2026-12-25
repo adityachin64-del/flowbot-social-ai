@@ -46,6 +46,8 @@ export default function Home() {
   const [composer,setComposer] = useState(false);
   const [body,setBody] = useState("");
   const [channel,setChannel] = useState("Instagram");
+  const [selectedChannelIds,setSelectedChannelIds] = useState<string[]>([]);
+  const [targetCopy,setTargetCopy] = useState<Record<string,string>>({});
   const [scheduledAt,setScheduledAt] = useState("");
   const [campaign,setCampaign] = useState("");
   const [query,setQuery] = useState("");
@@ -175,13 +177,14 @@ export default function Home() {
     if(status==="Scheduled" && !date){toast("Choose a date and time to schedule this post.");return;}
     if(!workspaceId){toast("Your workspace is still loading. Try again.");return;}
     try{
-      const selected=channels.find(c=>c.name===channel);
-      if(status==="Scheduled"&&(!selected||!selected.connected)){toast("Connect the selected social account before scheduling.");return;}
-      const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],mediaUrls:mediaUrl.split(/[\n,]+/).map(url=>url.trim()).filter(Boolean),scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
+      const selectedTargets=channels.filter(c=>selectedChannelIds.includes(c.id)&&c.connected&&c.id.length>20);
+      if(status==="Scheduled"&&!selectedTargets.length){toast("Connect and select at least one social account before scheduling.");return;}
+      const targetOverrides=selectedTargets.filter(c=>targetCopy[c.id]?.trim()).map(c=>({channelId:c.id,bodyOverride:targetCopy[c.id].trim()}));
+      const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selectedTargets.map(c=>c.id),targetOverrides,mediaUrls:mediaUrl.split(/[\n,]+/).map(url=>url.trim()).filter(Boolean),scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not save post.");
       const p=result.post;
-      setPosts(current=>[{id:p.id,body:p.body,channel,status,scheduledAt:p.scheduledAt??"",createdAt:Date.now(),campaign:campaigns.find(x=>x.id===campaign)?.name},...current]);
-      setBody("");setMediaUrl("");setScheduledAt("");setCampaign("");setComposer(false);toast(status==="Scheduled"?"Post saved to the database schedule.":"Draft saved to your workspace.");
+      setPosts(current=>[{id:p.id,body:p.body,channel:selectedTargets.map(c=>c.name).join(", ")||"Unassigned",status,scheduledAt:p.scheduledAt??"",createdAt:Date.now(),campaign:campaigns.find(x=>x.id===campaign)?.name},...current]);
+      setBody("");setMediaUrl("");setScheduledAt("");setCampaign("");setSelectedChannelIds([]);setTargetCopy({});setComposer(false);toast(status==="Scheduled"?"Post saved to the database schedule.":"Draft saved to your workspace.");
     }catch(error){toast(error instanceof Error?error.message:"Could not save post.");}
   }
   async function changeStatus(id:string,status:Status){
@@ -374,7 +377,7 @@ export default function Home() {
       {navGroups.map(group=><div key={group.label}><div className="nav-label">{group.label}</div><div className="nav">{group.items.map(([label,key])=><button key={key} className={active===key?"active":""} onClick={()=>{setActive(key);setQuery("");}}>{key==="overview"?<LayoutDashboard size={16}/>:key==="calendar"?<CalendarDays size={16}/>:key==="posts"?<FileText size={16}/>:key==="media"?<ImageIcon size={16}/>:key==="campaigns"?<CalendarClock size={16}/>:key==="analytics"?<BarChart3 size={16}/>:key==="channels"?<Link2 size={16}/>:key==="approvals"?<Check size={16}/>:key==="automations"?<Activity size={16}/>:key==="ai"?<Sparkles size={16}/>:key==="team"?<Users size={16}/>:<Settings size={16}/>} {label}</button>)}</div></div>)}
       <div className="sidebar-bottom"><div className="nav"><button onClick={()=>toast("Help documentation is being prepared.")}><HelpCircle size={16}/>Help centre</button></div><div style={{display:"flex",alignItems:"center",gap:10,padding:"14px 10px 0"}}><div className="avatar">FB</div><div><strong style={{fontSize:11,display:"block"}}>Workspace owner</strong><span style={{fontSize:10,color:"#858b99"}}>Local demo workspace</span></div></div></div>
     </aside>
-    <main className="main"><header className="topbar"><div className="breadcrumb">Workspace <span style={{margin:"0 8px",color:"#c4c7ce"}}>/</span><strong style={{color:"#333b4b"}}>{title}</strong></div><div className="top-actions"><button className="btn hide-mobile" onClick={()=>setActive("team")}><Users size={14}/> Team</button><button className="btn primary" onClick={()=>setComposer(true)}><Plus size={15}/> Create post</button><button className="btn hide-mobile" onClick={signOut}>Sign out</button><div className="avatar">FB</div></div></header>
+    <main className="main"><header className="topbar"><div className="breadcrumb">Workspace <span style={{margin:"0 8px",color:"#c4c7ce"}}>/</span><strong style={{color:"#333b4b"}}>{title}</strong></div><div className="top-actions"><button className="btn hide-mobile" onClick={()=>setActive("team")}><Users size={14}/> Team</button><button className="btn primary" onClick={()=>{setSelectedChannelIds(channels.filter(c=>c.connected&&c.id.length>20).map(c=>c.id));setTargetCopy({});setComposer(true);}}><Plus size={15}/> Create post</button><button className="btn hide-mobile" onClick={signOut}>Sign out</button><div className="avatar">FB</div></div></header>
       <section className="content"><div className="page-head"><div><h1>{active==="overview"?"Good morning.":title}</h1><div className="sub">Plan, create and manage your social media workflow in one workspace.</div></div>{active==="overview"&&<button className="btn" onClick={()=>setActive("calendar")}><CalendarDays size={14}/> Open calendar</button>}</div>
         {active==="overview"&&renderOverview()}
         {active==="posts"&&renderPosts()}
@@ -394,8 +397,13 @@ export default function Home() {
       </section>
     </main>
     {composer&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setComposer(false);}}><div className="modal"><div className="modal-top"><div><h2>Create a post</h2><div className="sub">Write content and save it as a draft or schedule it.</div></div><button className="icon-btn" onClick={()=>setComposer(false)}><X size={17}/></button></div>
-      <label className="field-label">Social channel</label><select className="field" value={channel} onChange={e=>setChannel(e.target.value)}>{channels.map(c=><option key={c.id}>{c.name}</option>)}</select>
-      <label className="field-label">Post content</label><textarea className="field" placeholder="What would you like to share?" value={body} onChange={e=>setBody(e.target.value)}/><div className="char-count">{body.length} characters</div>
+      <label className="field-label">Social channels</label>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,marginBottom:14}}>
+        {channels.filter(c=>c.connected&&c.id.length>20).map(c=><label key={c.id} style={{display:"flex",alignItems:"center",gap:8,padding:"10px 12px",border:"1px solid #e5e7eb",borderRadius:10,cursor:"pointer"}}><input type="checkbox" checked={selectedChannelIds.includes(c.id)} onChange={e=>setSelectedChannelIds(current=>e.target.checked?[...current,c.id]:current.filter(id=>id!==c.id))}/><span>{c.name} · {c.handle}</span></label>)}
+        {!channels.some(c=>c.connected&&c.id.length>20)&&<div className="integration-note">No authenticated social accounts yet. Connect accounts in Social channels first.</div>}
+      </div>
+      <label className="field-label">Post content (default for selected channels)</label><textarea className="field" placeholder="What would you like to share?" value={body} onChange={e=>setBody(e.target.value)}/><div className="char-count">{body.length} characters</div>
+      {selectedChannelIds.length>1&&<div style={{margin:"12px 0",padding:12,border:"1px solid #e5e7eb",borderRadius:12}}><label className="field-label">Platform-specific copy (optional)</label><div className="sub" style={{marginBottom:10}}>Leave a channel blank to use the shared post content above.</div>{channels.filter(c=>selectedChannelIds.includes(c.id)).map(c=><div key={c.id} style={{marginBottom:10}}><label className="field-label">{c.name} · custom caption</label><textarea className="field" rows={2} value={targetCopy[c.id]??""} onChange={e=>setTargetCopy(current=>({...current,[c.id]:e.target.value}))} placeholder="Use shared content unless you add a custom caption."/></div>)}</div>}
       <label className="field-label">Public media URLs (one per line or comma-separated; Instagram supports up to 10 images or one Reel video)</label><textarea className="field" rows={3} value={mediaUrl} onChange={e=>setMediaUrl(e.target.value)} placeholder={"https://cdn.example.com/image-1.jpg\\nhttps://cdn.example.com/image-2.jpg"}/><label className="field-label">Campaign (optional)</label><select className="field" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">No campaign</option>{campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <label className="field-label">Schedule date and time</label><input className="field" type="datetime-local" min={new Date().toISOString().slice(0,16)} value={scheduledAt} onChange={e=>setScheduledAt(e.target.value)}/>
       <div className="modal-footer"><span className="sub">Scheduled queue · provider support required</span><div style={{display:"flex",gap:8}}><button className="btn" onClick={()=>savePost("Draft")}>Save draft</button><button className="btn primary" onClick={()=>savePost("Scheduled")}><Clock3 size={14}/> Schedule</button></div></div>
