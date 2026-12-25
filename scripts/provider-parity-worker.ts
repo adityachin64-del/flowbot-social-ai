@@ -45,7 +45,11 @@ async function syncLinkedIn(channel:any,token:string){
 }
 async function syncTikTok(channel:any,token:string){
  const data=await requestJson("https://open.tiktokapis.com/v2/user/info/?fields=follower_count,following_count,likes_count,video_count",token,"TikTok");
- const user=data.data?.user??{};await saveMetric(channel,{followers:user.follower_count,likes:user.likes_count,impressions:user.video_count},data);
+ const user=data.data?.user??{};
+ // video_count is a count of published videos, not views/impressions. Do not
+ // put it into the impressions column; video-level analytics need video.list
+ // permission and a separate /video/list sync.
+ await saveMetric(channel,{followers:user.follower_count,likes:user.likes_count},data);
 }
 async function syncYouTube(channel:any,token:string){
  const data=await requestJson("https://youtube.googleapis.com/youtube/v3/channels?part=statistics&id="+encodeURIComponent(channel.providerUserId),token,"YouTube");

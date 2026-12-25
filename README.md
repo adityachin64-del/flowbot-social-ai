@@ -1,85 +1,57 @@
+
 # FlowBot Social AI
 
-A standalone social media management application. It has its own repository, app runtime and PostgreSQL data model; it does not use FlowBot's production database.
+A standalone social media management application with its own Next.js runtime, PostgreSQL data model and background workers. It does not use FlowBot's main application database.
 
-The implementation is clean-room: it studies public product workflows and architecture patterns but does not copy Postiz source code, assets or branding. Postiz is AGPL-3.0; this repository retains its pre-existing MIT license.
+This is a clean-room implementation inspired by public social-management workflows. It does not copy Postiz source code, assets or branding; this repository retains its MIT license.
 
 ## Implemented foundation
 
-- Responsive workspace dashboard, post composer, post list and monthly calendar.
-- Email/password registration and login using bcrypt password hashes and HTTP-only signed session cookies.
-- Workspace and membership records with server-side membership checks.
-- PostgreSQL-backed post, campaign, social-channel and media APIs.
-- Same-origin protection for mutating API requests.
-- X OAuth 2.0 Authorization Code + PKCE connection flow, encrypted access/refresh token storage and profile retrieval.
-- Text-only X publishing worker with token refresh, per-target outcomes and bounded exponential retry.
-- S3-compatible signed media uploads, metadata confirmation and signed preview URLs.
-- Configurable OpenAI-compatible AI draft endpoint.
-- Prisma schema, API documentation, deployment/security checklist and GitHub Actions CI.
+- Workspace authentication, membership roles, invitations and role checks.
+- PostgreSQL-backed posts, post targets, campaigns, media, approvals, inbox items, notifications and automations.
+- S3-compatible signed media uploads and signed previews.
+- OAuth connection flows for X, Meta (Facebook Pages and linked Instagram professional accounts), LinkedIn, TikTok, YouTube and Threads. Provider app approval, credentials and account permissions are external prerequisites.
+- Publishing worker adapters for X text, Facebook text, LinkedIn text, Instagram image/carousel/Reels, Threads text, TikTok video and YouTube video. Each format has provider-specific constraints; successful CI is not a real-account publishing test.
+- Per-channel post copy overrides through the post API.
+- Provider sync workers for Meta comments/insights and X/LinkedIn/TikTok/YouTube/Threads metrics and supported inbox ingestion.
+- Unified inbox persistence and triage, with provider reply support currently limited to X and LinkedIn.
+- Approval requests, review comments and in-app notifications.
+- RSS-to-draft and evergreen scheduling workers with configurable filters.
+- Admin live-account verification endpoint, normalized analytics API and configurable AI draft endpoint.
 
-## Still not production-complete
+## Important limitations before public SaaS
 
-- OAuth is implemented for X only. Instagram/Facebook, LinkedIn, TikTok, YouTube, Threads, Pinterest, Reddit and Bluesky need their own approved apps and adapters.
-- X publishing currently supports text-only posts. Media publishing and X analytics are not implemented.
-- Live platform analytics, comments/inbox management, RSS automations, evergreen queues and team invitation/approval workflow are not complete.
-- Media upload requires a configured S3-compatible bucket and correct bucket CORS rules.
-- The worker must run as a persistent background process on a worker-capable host. Vercel serverless functions are not a persistent worker.
-- The current dashboard still has some browser-local UI state; core posts, channels, campaigns and media APIs are database-backed.
-- Security hardening still needed before public SaaS: email verification, password reset, MFA, rate limiting, audit coverage, monitoring, backups and independent security review.
-- OAuth provider approval, production credentials, terms/privacy documents and deployment settings require the account owner.
+- Provider OAuth approval, live account permissions, publishing and analytics must be tested with real authorized accounts. A connected OAuth profile does not prove every publish format or insight permission works.
+- Analytics are currently account/channel snapshots, not complete per-post performance analytics. TikTok account video count is deliberately not presented as impressions; video-level metrics still need a video.list-scoped collector.
+- Inbox moderation and replies are not uniform across networks. X and LinkedIn replies are implemented; Meta/Threads reply actions and broader moderation need completion and live tests.
+- The composer still needs a polished per-platform editing experience, rich media validation/previews, and a fully server-backed calendar workflow.
+- Pinterest, Reddit, Bluesky, Mastodon, Telegram, Discord, WordPress and Medium are not implemented providers.
+- AI is currently a draft-generation foundation, not a full autonomous social agent or image/video generation suite.
+- Security work remains: email verification, password recovery, MFA/passkeys, login throttling, comprehensive rate limits, monitoring, backup/restore drills and independent security review.
+- The app and persistent workers have not been confirmed deployed to production in this repository's current release state.
 
 ## Local development
 
 Requirements: Node.js 22+, npm and PostgreSQL.
 
-```bash
-npm install
-cp .env.example .env
-# Configure DATABASE_URL, AUTH_SECRET and TOKEN_ENCRYPTION_KEY.
-npx prisma generate
-npx prisma db push
-npm run dev
-```
+Install dependencies, copy .env.example to .env, configure DATABASE_URL, AUTH_SECRET and TOKEN_ENCRYPTION_KEY, then run Prisma generate, Prisma db push and npm run dev.
 
-Open http://localhost:3000.
+## Persistent workers
 
-## Background worker
+Run each process as its own long-running service under Docker, systemd, Railway, Render or another worker-capable host. Do not run polling workers as Vercel serverless functions.
 
-```bash
-npm run worker
-```
+Processes: npm run worker, npm run provider-sync-worker, npm run provider-parity-worker, npm run rss-worker and npm run evergreen-worker.
 
-Run this as a persistent worker process, not as a Vercel request handler. It processes due text-only X publishing jobs. Configure `X_CLIENT_ID`, optional `X_CLIENT_SECRET`, `X_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY` and PostgreSQL.
-
-## Required environment variables
-
-See [.env.example](.env.example), [X OAuth setup](docs/x-oauth-setup.md) and [security/deployment checklist](docs/security-and-deployment.md).
+See the worker deployment guide for responsibilities and environment requirements. Run Prisma migrations/schema updates before deploying a release that changes the data model.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [API reference](docs/api.md)
-- [Feature matrix](docs/feature-matrix.md)
-- [Provider integration contract](docs/provider-integration.md)
-- [Storage setup](docs/storage-setup.md)
-- [Worker deployment](docs/worker-deployment.md)
-- [X OAuth setup](docs/x-oauth-setup.md)
-- [API reference](docs/api.md)
-- [Postiz public research notes](docs/postiz-research.md)
-- [Roadmap](docs/roadmap.md)
-
-
-## Additional social workflows
-
-The social suite now includes Meta, LinkedIn, TikTok, YouTube and Threads OAuth entry points; provider publishing adapters; approval requests and review comments; a normalized analytics view; a unified inbox; RSS-to-draft and evergreen scheduling workers.
-
-Run the persistent processes separately:
-
-- `npm run worker` — scheduled publishing.
-- `npm run provider-sync-worker` — Meta/Threads comment and Meta insight collection.\n- `npm run provider-parity-worker` — LinkedIn/X inbox ingestion and cross-provider analytics collection.
-- `npm run rss-worker` — RSS polling and draft generation.
-- `npm run evergreen-worker` — recurring evergreen post scheduling.
-
-Configure each provider's OAuth app and exact callback URL from `.env.example`. The OAuth app must have the required scopes and production approval. Run `npx prisma db push` (or a reviewed migration) after deploying the schema changes.
-
-Run `npm run provider-parity-worker` as a persistent process. The `/api/providers/verify` admin endpoint performs live read checks against each connected account. Provider app review, account eligibility, rate limits, granted scopes and real-account tests remain required before production. YouTube uploads are private by default in this worker version.
+- Architecture: docs/architecture.md
+- API reference: docs/api.md
+- Feature matrix: docs/feature-matrix.md
+- Provider integration contract: docs/provider-integration.md
+- Platform suite: docs/platform-suite.md
+- Worker deployment: docs/worker-deployment.md
+- Security and deployment checklist: docs/security-and-deployment.md
+- Postiz public research notes: docs/postiz-research.md
+- Roadmap: docs/roadmap.md

@@ -1,18 +1,25 @@
+
 # Feature matrix
 
-| Area | Current state | Production requirement |
-|---|---|---|
-| Dashboard | Interactive UI | Authenticated workspace data |
-| Composer | Draft and schedule metadata in browser | API persistence, provider validation |
-| Calendar | Monthly local calendar | Server-backed schedule and timezone rules |
-| Posts | Search, review-state simulation, delete | Real approval workflow and provider delivery |
-| Media | Browser-local image/video previews | Object storage, signed uploads, virus/type checks |
-| Campaigns | Local grouping | Database-backed campaign management |
-| Social channels | Profile directory | OAuth, encrypted tokens, refresh and revoke |
-| Analytics | Workspace status counts | Official platform insights APIs |
-| AI assistant | Local draft template | Configured LLM provider, usage controls and safety review |
-| Team | Navigation scaffold | Invitations, sessions and role enforcement |
-| Automations | Navigation scaffold | Durable event/cron execution and auditability |
-| Publishing queue | PostgreSQL claim helper | Worker deployment, idempotency and per-platform retries |
+Status is based on repository code, not UI labels. "Implemented foundation" means code exists but does not imply a successful real-account production test.
 
-The current browser prototype is useful for evaluating the product workflow. It is not a live social media scheduler yet.
+| Area | Current implementation | Remaining for Postiz-level parity |
+|---|---|---|
+| Workspace/auth | Email/password, signed session, membership roles and invites | Email verification, recovery, MFA/passkeys, throttling |
+| Composer/posts | DB-backed post APIs, scheduled jobs, multiple targets, per-target copy API | Full per-platform composer UI, validation, previews, drafts autosave |
+| Calendar | Monthly calendar UI and scheduled post model | Server-backed drag/drop, week/day views, timezone edge cases, queue slots |
+| Publishing | X, Facebook, LinkedIn, Instagram, Threads, TikTok and YouTube adapters | Real-account E2E tests, provider-specific media edge cases, retries/reconciliation |
+| Media | S3-compatible signed uploads and media metadata | Asset folders, search, crop/resize, editing, transcodes, malware scanning |
+| Campaigns | Workspace-scoped campaign CRUD | Campaign-level reporting, templates and collaboration |
+| Analytics | Channel-level snapshots and normalized workspace API | Post-level metrics, time-series comparisons, export and verified provider coverage |
+| Inbox | Unified comments, assignment, notes and triage; X/LinkedIn replies | More reply adapters, moderation actions, saved views, SLA and live verification |
+| Approvals | Request/decision API, review comments and notifications | Full UI workflow, multi-step rules, email/push delivery and audit views |
+| Automations | RSS-to-draft and evergreen workers with filters | Event triggers, visual builder, delivery guarantees and monitoring |
+| AI | Configurable LLM draft endpoint | Agentic actions, brand voice, image/video generation, approvals and usage controls |
+| Developer tools | Internal APIs and provider worker contracts | Public API keys, webhooks, MCP server, CLI, n8n/Make |
+| Platforms | X, Facebook, Instagram, LinkedIn, TikTok, YouTube, Threads | Pinterest, Reddit, Bluesky, Mastodon, Telegram, Discord, WordPress, Medium |
+| Operations | CI, health endpoint, persistent worker scripts | Production deployment, alerts, backups/restore, rate limits, security review |
+
+## Release rule
+
+Do not mark a provider or feature production ready solely because its UI, OAuth redirect, or CI check exists. Require approved scopes, live authorized-account tests, successful publish/read/reply tests for each claimed format, and observable retry/reconciliation behavior.
