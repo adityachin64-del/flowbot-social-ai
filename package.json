@@ -14,6 +14,7 @@
     "worker": "tsx scripts/worker.ts",
     "rss-worker": "tsx scripts/rss-worker.ts",
     "provider-sync-worker": "tsx scripts/provider-sync-worker.ts",
+    "provider-parity-worker": "tsx scripts/provider-parity-worker.ts",
     "evergreen-worker": "tsx scripts/evergreen-worker.ts"
   },
   "dependencies": {

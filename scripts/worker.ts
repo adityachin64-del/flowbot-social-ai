@@ -68,11 +68,31 @@ async function publishProvider(channel:{id:string;provider:string;providerUserId
  }
  if(channel.provider==="instagram"){
   if(!channel.providerUserId)throw new Error("Instagram professional account ID is missing.");
-  const imageUrl=mediaUrls.find(url=>/^https:\/\//i.test(url));if(!imageUrl)throw new Error("Instagram posts require a publicly accessible HTTPS image URL.");
+  const media=mediaUrls.filter(url=>/^https:\/\//i.test(url));
+  if(!media.length)throw new Error("Instagram requires at least one publicly accessible HTTPS image or video URL.");
   const graph="https://graph.facebook.com/"+(process.env.META_GRAPH_VERSION??"v23.0");
-  const create=await fetch(graph+"/"+encodeURIComponent(channel.providerUserId)+"/media",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({image_url:imageUrl,caption:text,access_token:token}),signal:AbortSignal.timeout(30000)});
-  const container=await create.json().catch(()=>({}));if(!create.ok||!container.id)throw new Error("Instagram media container failed ("+create.status+"): "+JSON.stringify(container).slice(0,400));
-  const publish=await fetch(graph+"/"+encodeURIComponent(channel.providerUserId)+"/media_publish",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({creation_id:container.id,access_token:token}),signal:AbortSignal.timeout(30000)});
+  let containerId="";
+  const isVideo=(url:string)=>/\.(mp4|mov|m4v)(?:$|\?)/i.test(url);
+  if(media.length>1){
+   if(media.some(isVideo))throw new Error("Instagram carousel currently accepts image-only items; publish Reels separately.");
+   const children:string[]=[];
+   for(const imageUrl of media.slice(0,10)){
+    const child=await fetch(graph+"/"+encodeURIComponent(channel.providerUserId)+"/media",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({image_url:imageUrl,is_carousel_item:true,access_token:token}),signal:AbortSignal.timeout(30000)});
+    const data=await child.json().catch(()=>({}));if(!child.ok||!data.id)throw new Error("Instagram carousel child failed ("+child.status+"): "+JSON.stringify(data).slice(0,350));children.push(String(data.id));
+   }
+   const create=await fetch(graph+"/"+encodeURIComponent(channel.providerUserId)+"/media",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({media_type:"CAROUSEL",children:children.join(","),caption:text,access_token:token}),signal:AbortSignal.timeout(30000)});
+   const data=await create.json().catch(()=>({}));if(!create.ok||!data.id)throw new Error("Instagram carousel container failed ("+create.status+"): "+JSON.stringify(data).slice(0,350));containerId=String(data.id);
+  }else if(isVideo(media[0])){
+   const create=await fetch(graph+"/"+encodeURIComponent(channel.providerUserId)+"/media",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({media_type:"REELS",video_url:media[0],caption:text,share_to_feed:true,access_token:token}),signal:AbortSignal.timeout(30000)});
+   const data=await create.json().catch(()=>({}));if(!create.ok||!data.id)throw new Error("Instagram Reel container failed ("+create.status+"): "+JSON.stringify(data).slice(0,350));containerId=String(data.id);
+   let ready=false;
+   for(let attempt=0;attempt<20;attempt++){await new Promise(resolve=>setTimeout(resolve,3000));const status=await fetch(graph+"/"+encodeURIComponent(containerId)+"?fields=status_code&access_token="+encodeURIComponent(token),{signal:AbortSignal.timeout(15000)});const statusData=await status.json().catch(()=>({}));if(statusData.status_code==="FINISHED"){ready=true;break;}if(statusData.status_code==="ERROR"||statusData.status_code==="EXPIRED")throw new Error("Instagram Reel processing failed: "+JSON.stringify(statusData));}
+   if(!ready)throw new Error("Instagram Reel is still processing; retry after the media is ready.");
+  }else{
+   const create=await fetch(graph+"/"+encodeURIComponent(channel.providerUserId)+"/media",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({image_url:media[0],caption:text,access_token:token}),signal:AbortSignal.timeout(30000)});
+   const data=await create.json().catch(()=>({}));if(!create.ok||!data.id)throw new Error("Instagram media container failed ("+create.status+"): "+JSON.stringify(data).slice(0,350));containerId=String(data.id);
+  }
+  const publish=await fetch(graph+"/"+encodeURIComponent(channel.providerUserId)+"/media_publish",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({creation_id:containerId,access_token:token}),signal:AbortSignal.timeout(30000)});
   const result=await publish.json().catch(()=>({}));if(!publish.ok||!result.id)throw new Error("Instagram publish failed ("+publish.status+"): "+JSON.stringify(result).slice(0,400));return String(result.id);
  }
  if(channel.provider==="threads"){

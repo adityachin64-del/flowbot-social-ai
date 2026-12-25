@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 
 const configs:Record<string,{client:string;redirect:string;authorize:string;scopes:string[]}> = {
  meta:{client:"META_CLIENT_ID",redirect:"META_REDIRECT_URI",authorize:"https://www.facebook.com/"+(process.env.META_GRAPH_VERSION??"v23.0")+"/dialog/oauth",scopes:["pages_show_list","pages_read_engagement","pages_manage_posts","instagram_basic","instagram_content_publish","instagram_manage_comments","read_insights"]},
- linkedin:{client:"LINKEDIN_CLIENT_ID",redirect:"LINKEDIN_REDIRECT_URI",authorize:"https://www.linkedin.com/oauth/v2/authorization",scopes:["openid","profile","w_member_social"]},
+ linkedin:{client:"LINKEDIN_CLIENT_ID",redirect:"LINKEDIN_REDIRECT_URI",authorize:"https://www.linkedin.com/oauth/v2/authorization",scopes:["openid","profile","w_member_social","r_member_social"]},
  tiktok:{client:"TIKTOK_CLIENT_KEY",redirect:"TIKTOK_REDIRECT_URI",authorize:"https://www.tiktok.com/v2/auth/authorize/",scopes:["user.info.basic","video.publish","video.upload"]},
  youtube:{client:"GOOGLE_CLIENT_ID",redirect:"GOOGLE_REDIRECT_URI",authorize:"https://accounts.google.com/o/oauth2/v2/auth",scopes:["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly","openid","profile"]},
  threads:{client:"THREADS_CLIENT_ID",redirect:"THREADS_REDIRECT_URI",authorize:"https://threads.net/oauth/authorize",scopes:["threads_basic","threads_content_publish","threads_manage_insights","threads_manage_replies"]},

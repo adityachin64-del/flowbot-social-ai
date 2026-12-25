@@ -30,7 +30,7 @@ const seedPosts: Post[] = [
 ];
 const navGroups: { label: string; items: [string, string][] }[] = [
   {label:"WORKSPACE",items:[["Overview","overview"],["Calendar","calendar"],["Posts","posts"],["Media library","media"],["Campaigns","campaigns"],["Analytics","analytics"]]},
-  {label:"PUBLISHING",items:[["Social channels","channels"],["Approvals","approvals"],["Inbox","inbox"],["Automations","automations"]]},
+  {label:"PUBLISHING",items:[["Social channels","channels"],["Approvals","approvals"],["Notifications","notifications"],["Inbox","inbox"],["Automations","automations"]]},
   {label:"AI & TEAM",items:[["AI assistant","ai"],["Team","team"],["Settings","settings"]]},
 ];
 const channelIcon = (name:string) => name==="Instagram"?<Instagram size={16}/>:name==="Facebook"?<Facebook size={16}/>:name==="LinkedIn"?<Linkedin size={16}/>:name==="YouTube"?<Video size={16}/>:<MessageSquareText size={16}/>;
@@ -72,6 +72,7 @@ export default function Home() {
   const [inviteEmail,setInviteEmail] = useState("");
   const [inviteUrl,setInviteUrl] = useState("");
   const [approvalItems,setApprovalItems] = useState<any[]>([]);
+  const [notificationItems,setNotificationItems] = useState<any[]>([]);
   const [inboxItems,setInboxItems] = useState<any[]>([]);
   const [analyticsData,setAnalyticsData] = useState<any>(null);
   const [automationItems,setAutomationItems] = useState<any[]>([]);
@@ -80,6 +81,11 @@ export default function Home() {
   const [automationType,setAutomationType] = useState<"RSS"|"EVERGREEN">("RSS");
   const [evergreenPostId,setEvergreenPostId] = useState("");
   const [rssUrl,setRssUrl] = useState("");
+  const [automationInclude,setAutomationInclude] = useState("");
+  const [automationExclude,setAutomationExclude] = useState("");
+  const [automationDomains,setAutomationDomains] = useState("");
+  const [automationMinLength,setAutomationMinLength] = useState("0");
+  const [automationRequireMedia,setAutomationRequireMedia] = useState(false);
   const [replyDrafts,setReplyDrafts] = useState<Record<string,string>>({});
   const [approvalNotes,setApprovalNotes] = useState<Record<string,string>>({});
   const [mediaUrl,setMediaUrl] = useState("");
@@ -122,18 +128,20 @@ export default function Home() {
   useEffect(()=>{
     if(!workspaceId)return;
     const loadSuite=async()=>{
-      const [ar,ir,anr,rr,fr]=await Promise.all([
+      const [ar,ir,anr,rr,fr,nr]=await Promise.all([
         fetch("/api/approvals?workspaceId="+encodeURIComponent(workspaceId)),
         fetch("/api/inbox?workspaceId="+encodeURIComponent(workspaceId)),
         fetch("/api/analytics?workspaceId="+encodeURIComponent(workspaceId)),
         fetch("/api/automations?workspaceId="+encodeURIComponent(workspaceId)),
-        fetch("/api/rss?workspaceId="+encodeURIComponent(workspaceId))
+        fetch("/api/rss?workspaceId="+encodeURIComponent(workspaceId)),
+        fetch("/api/notifications?workspaceId="+encodeURIComponent(workspaceId))
       ]);
       if(ar.ok)setApprovalItems((await ar.json()).approvals??[]);
       if(ir.ok)setInboxItems((await ir.json()).comments??[]);
       if(anr.ok)setAnalyticsData(await anr.json());
       if(rr.ok)setAutomationItems((await rr.json()).automations??[]);
       if(fr.ok)setRssFeeds((await fr.json()).feeds??[]);
+      if(nr.ok)setNotificationItems((await nr.json()).notifications??[]);
     };
     loadSuite().catch(error=>console.error("Social suite sync failed",error));
   },[workspaceId]);
@@ -153,6 +161,14 @@ export default function Home() {
   const filteredPosts = useMemo(()=>posts.filter(p=>(active==="approvals"?p.status==="Needs approval":true) && (p.body.toLowerCase().includes(query.toLowerCase())||p.channel.toLowerCase().includes(query.toLowerCase()))),[posts,query,active]);
   const title = navGroups.flatMap(g=>g.items).find(i=>i[1]===active)?.[0] ?? "Overview";
   function toast(message:string){setNotice(message);window.setTimeout(()=>setNotice(""),3500);}
+  async function verifyConnectedProviders(){
+    if(!workspaceId)return;
+    try{const response=await fetch("/api/providers/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Verification failed");const failed=data.results.filter((item:any)=>!item.ok);toast(data.passed+"/"+data.total+" provider accounts verified"+(failed.length?"; "+failed.map((item:any)=>item.provider+": "+item.error).join("; "):"."));}catch(error){toast(error instanceof Error?error.message:"Provider verification failed.");}
+  }
+  async function markNotificationsRead(){
+    const ids=notificationItems.filter(item=>!item.readAt).map(item=>item.id);if(!ids.length)return;
+    const response=await fetch("/api/notifications",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({notificationIds:ids})});if(response.ok){setNotificationItems(items=>items.map(item=>ids.includes(item.id)?{...item,readAt:new Date().toISOString()}:item));}
+  }
   async function savePost(status:Status){
     if(!body.trim()){toast("Write some content before saving.");return;}
     const date = scheduledAt ? new Date(scheduledAt).toISOString() : "";
@@ -161,7 +177,7 @@ export default function Home() {
     try{
       const selected=channels.find(c=>c.name===channel);
       if(status==="Scheduled"&&(!selected||!selected.connected)){toast("Connect the selected social account before scheduling.");return;}
-      const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],mediaUrls:mediaUrl.trim()?[mediaUrl.trim()]:[],scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
+      const response=await fetch("/api/posts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,body:body.trim(),channelIds:selected&&selected.id.length>20?[selected.id]:[],mediaUrls:mediaUrl.split(/[\n,]+/).map(url=>url.trim()).filter(Boolean),scheduledAt:date||undefined,campaignId:campaign||undefined,status:status==="Scheduled"?"SCHEDULED":"DRAFT"})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not save post.");
       const p=result.post;
       setPosts(current=>[{id:p.id,body:p.body,channel,status,scheduledAt:p.scheduledAt??"",createdAt:Date.now(),campaign:campaigns.find(x=>x.id===campaign)?.name},...current]);
@@ -314,7 +330,9 @@ export default function Home() {
     if(!workspaceId||!automationName.trim())return;
     const connectedIds=channels.filter(channel=>channel.connected&&channel.id.length>20).map(channel=>channel.id);
     if(automationType==="EVERGREEN"&&(!evergreenPostId||!connectedIds.length)){toast("Choose a source post and connect at least one channel.");return;}
-    const config=automationType==="EVERGREEN"?{postIds:[evergreenPostId],channelIds:connectedIds,intervalHours:24}:{createDrafts:true};
+    const includeKeywords=automationInclude.split(",").map(value=>value.trim()).filter(Boolean);
+    const excludeKeywords=automationExclude.split(",").map(value=>value.trim()).filter(Boolean);
+    const config=automationType==="EVERGREEN"?{postIds:[evergreenPostId],channelIds:connectedIds,intervalHours:24,conditions:{includeKeywords,excludeKeywords,minTextLength:Number(automationMinLength)||0,requireMedia:automationRequireMedia,maxPostsPerRun:5}}:{createDrafts:true,includeKeywords,excludeKeywords,allowedDomains:automationDomains.split(",").map(value=>value.trim()).filter(Boolean),minSummaryLength:Number(automationMinLength)||0};
     try{const response=await fetch("/api/automations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({workspaceId,name:automationName,type:automationType,config,enabled:true})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not create automation.");setAutomationItems(current=>[data.automation,...current]);toast("RSS automation created.");}catch(error){toast(error instanceof Error?error.message:"Automation creation failed.");}
   }
   async function addRssFeed(){
@@ -323,7 +341,8 @@ export default function Home() {
   }
   const renderApprovals=()=> <div className="panel"><div className="panel-title">Approval workflow</div><div className="panel-note">Posts submitted for review. Only workspace owners, admins and approvers can decide.</div>{approvalItems.map(item=><div className="post-row post-row-large" key={item.id}><div className="post-copy"><strong>{item.post?.title||item.post?.body||"Untitled post"}</strong><span>Requested by {item.requestedBy?.name||item.requestedBy?.email} · {new Date(item.createdAt).toLocaleString()}</span></div><span className="status">{item.status}</span>{(item.comments??[]).map((comment:any)=><span className="panel-note" key={comment.id}>{comment.author?.name||comment.author?.email}: {comment.body}</span>)}<input className="field" value={approvalNotes[item.id]??""} onChange={e=>setApprovalNotes(current=>({...current,[item.id]:e.target.value}))} placeholder="Add review note"/><button className="btn small" onClick={()=>addApprovalComment(item.id)}>Add comment</button>{item.status==="PENDING"&&<div className="row-actions"><button className="btn small" onClick={()=>decideApproval(item.id,"APPROVED")}>Approve</button><button className="btn small" onClick={()=>decideApproval(item.id,"REJECTED")}>Reject</button></div>}</div>)}{!approvalItems.length&&<div className="empty">No approval requests yet. Submit a draft for review from Posts.</div>}</div>;
   const renderInbox=()=> <div className="panel"><div className="panel-title">Unified social inbox</div><div className="panel-note">Comments synced from connected social providers appear here. Replies require provider-specific permissions.</div>{inboxItems.map(item=><div className="post-row post-row-large" key={item.id}><div className="post-copy"><strong>{item.authorName} · {item.channel?.name}</strong><span>{item.body}</span><span>{new Date(item.publishedAt).toLocaleString()}</span><input className="field" value={replyDrafts[item.id]??""} onChange={e=>setReplyDrafts(current=>({...current,[item.id]:e.target.value}))} placeholder="Write a reply..."/></div><span className="status">{item.status}</span><div className="row-actions"><button className="btn small" onClick={()=>replyToComment(item.id)}>Reply</button><button className="btn small" onClick={()=>updateInbox(item.id,"IN_PROGRESS")}>In progress</button><button className="btn small" onClick={()=>updateInbox(item.id,"RESOLVED")}>Resolve</button></div></div>)}{!inboxItems.length&&<div className="empty">No comments synced yet. Connect a provider and enable comment ingestion.</div>}</div>;
-  const renderAutomations=()=> <div className="panel"><div className="panel-title">RSS and evergreen automations</div><div className="panel-note">Create RSS automation rules and register feed sources. New feed items are designed to enter the draft/review queue before publishing.</div><div className="toolbar"><input className="field" value={automationName} onChange={e=>setAutomationName(e.target.value)} placeholder="Automation name"/><select className="field" value={automationType} onChange={e=>setAutomationType(e.target.value as "RSS"|"EVERGREEN")}><option value="RSS">RSS to drafts</option><option value="EVERGREEN">Evergreen queue</option></select><button className="btn primary" onClick={createAutomation}>Create automation</button></div>{automationType==="EVERGREEN"&&<><label className="field-label">Source post</label><select className="field" value={evergreenPostId} onChange={e=>setEvergreenPostId(e.target.value)}><option value="">Choose a post to recycle every 24 hours</option>{posts.filter(post=>post.id.length>20).map(post=><option key={post.id} value={post.id}>{post.body.slice(0,90)}</option>)}</select></>}{automationItems.map(item=><div className="channel-row" key={item.id}><div className="channel-info"><strong>{item.name}</strong><span>{item.type} · {item.enabled?"Enabled":"Paused"}</span></div></div>)}<div className="divider"/><label className="field-label">RSS feed URL</label><div className="toolbar"><input className="field" value={rssUrl} onChange={e=>setRssUrl(e.target.value)} placeholder="https://example.com/feed.xml"/><button className="btn" onClick={addRssFeed}>Add feed</button></div>{rssFeeds.map(feed=><div className="channel-row" key={feed.id}><div className="channel-info"><strong>{feed.url}</strong><span>{feed.enabled?"Enabled":"Paused"}</span></div></div>)}</div>;
+  const renderAutomations=()=> <div className="panel"><div className="panel-title">RSS and evergreen automations</div><div className="panel-note">Create RSS automation rules and register feed sources. New feed items are designed to enter the draft/review queue before publishing.</div><div className="toolbar"><input className="field" value={automationName} onChange={e=>setAutomationName(e.target.value)} placeholder="Automation name"/><select className="field" value={automationType} onChange={e=>setAutomationType(e.target.value as "RSS"|"EVERGREEN")}><option value="RSS">RSS to drafts</option><option value="EVERGREEN">Evergreen queue</option></select><button className="btn primary" onClick={createAutomation}>Create automation</button></div>
+    <div className="automation-conditions"><label className="field-label">Include keywords (comma-separated; any match)</label><input className="field" value={automationInclude} onChange={e=>setAutomationInclude(e.target.value)} placeholder="product launch, AI, startup"/><label className="field-label">Exclude keywords (comma-separated)</label><input className="field" value={automationExclude} onChange={e=>setAutomationExclude(e.target.value)} placeholder="sponsored, press release"/>{automationType==="RSS"&&<><label className="field-label">Allowed source domains (optional)</label><input className="field" value={automationDomains} onChange={e=>setAutomationDomains(e.target.value)} placeholder="example.com, newsroom.example.org"/></>}<label className="field-label">{automationType==="RSS"?"Minimum summary characters":"Minimum post characters"}</label><input className="field" type="number" min="0" max="10000" value={automationMinLength} onChange={e=>setAutomationMinLength(e.target.value)}/>{automationType==="EVERGREEN"&&<label className="checkbox-row"><input type="checkbox" checked={automationRequireMedia} onChange={e=>setAutomationRequireMedia(e.target.checked)}/> Only recycle posts that include media</label>}</div>{automationType==="EVERGREEN"&&<><label className="field-label">Source post</label><select className="field" value={evergreenPostId} onChange={e=>setEvergreenPostId(e.target.value)}><option value="">Choose a post to recycle every 24 hours</option>{posts.filter(post=>post.id.length>20).map(post=><option key={post.id} value={post.id}>{post.body.slice(0,90)}</option>)}</select></>}{automationItems.map(item=><div className="channel-row" key={item.id}><div className="channel-info"><strong>{item.name}</strong><span>{item.type} · {item.enabled?"Enabled":"Paused"}</span></div></div>)}<div className="divider"/><label className="field-label">RSS feed URL</label><div className="toolbar"><input className="field" value={rssUrl} onChange={e=>setRssUrl(e.target.value)} placeholder="https://example.com/feed.xml"/><button className="btn" onClick={addRssFeed}>Add feed</button></div>{rssFeeds.map(feed=><div className="channel-row" key={feed.id}><div className="channel-info"><strong>{feed.url}</strong><span>{feed.enabled?"Enabled":"Paused"}</span></div></div>)}</div>;
   const renderCalendar=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Publishing calendar</div><div className="panel-note">Your planned content by date</div></div><div className="calendar-controls"><button className="icon-btn" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()-1,1))}><ChevronLeft size={17}/></button><strong>{month.toLocaleDateString([],{month:"long",year:"numeric"})}</strong><button className="icon-btn" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()+1,1))}><ChevronRight size={17}/></button><button className="btn small" onClick={()=>setMonth(new Date(new Date().getFullYear(),new Date().getMonth(),1))}>Today</button></div></div>
     <div className="calendar-grid">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=><div className="calendar-weekday" key={d}>{d}</div>)}{monthDays.map((d,i)=><div className={"calendar-day "+(!isSameMonth(d)?"muted-day":"")} key={i}><span>{d.getDate()}</span>{postsForDay(d).slice(0,2).map(p=><button className="calendar-event" key={p.id} title={p.body} onClick={()=>{setActive("posts");setQuery(p.body.slice(0,20));}}>{p.channel}: {p.body.slice(0,22)}</button>)}</div>)}</div>
   </div>;
@@ -338,7 +357,7 @@ export default function Home() {
     {!campaigns.length&&<div className="empty">No campaigns yet. Create one to organize your content.</div>}
   </div>;
 
-  const renderChannels=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Social accounts</div><div className="panel-note">Connect official social accounts through provider OAuth.</div></div><button className="btn primary" onClick={()=>setChannelModal(true)}><Plus size={14}/> Add manual profile</button></div>
+  const renderChannels=()=> <div className="panel"><div className="panel-head"><div><div className="panel-title">Social accounts</div><div className="panel-note">Connect official social accounts through provider OAuth.</div></div><div className="row-actions"><button className="btn" onClick={verifyConnectedProviders}>Verify connected accounts</button><button className="btn primary" onClick={()=>setChannelModal(true)}><Plus size={14}/> Add manual profile</button></div></div>
     {channels.map(c=><div className="channel-row" key={c.id}><div className="channel-logo">{channelIcon(c.name)}</div><div className="channel-info"><strong>{c.name}</strong><span>{c.handle}</span></div><span className={c.connected?"connected":"not-connected"}>{c.connected?"Connected":"Not connected"}</span><button className="btn small" onClick={()=>{if(!workspaceId){toast("Workspace is loading.");return;}const provider=c.name==="X"?"x":(["Facebook","Instagram"].includes(c.name)?"meta":c.name==="LinkedIn"?"linkedin":c.name==="TikTok"?"tiktok":c.name==="YouTube"?"youtube":c.name==="Threads"?"threads":null);if(provider)window.location.href="/api/oauth/"+provider+"/start?workspaceId="+encodeURIComponent(workspaceId);else toast("OAuth for "+c.name+" is not available yet.");}}>Connect</button><button className="icon-btn danger" onClick={()=>deleteChannel(c.id)}><Trash2 size={15}/></button></div>)}
     <div className="integration-note"><strong>Connection requirements</strong><p>Meta OAuth discovers Facebook Pages and linked Instagram professional accounts. Facebook, LinkedIn, Threads, Instagram image, TikTok URL-pull and YouTube resumable upload adapters are available in the worker. Provider app review, granted scopes, media URL requirements and live-account testing still apply.</p></div>
   </div>;
@@ -360,6 +379,7 @@ export default function Home() {
         {active==="overview"&&renderOverview()}
         {active==="posts"&&renderPosts()}
         {active==="approvals"&&renderApprovals()}
+        {active==="notifications"&&<div className="panel"><div className="panel-head"><div><div className="panel-title">Notifications</div><div className="panel-note">Approval requests and decisions for this workspace.</div></div><button className="btn" onClick={markNotificationsRead}>Mark all read</button></div>{notificationItems.map(item=><div className="post-row" key={item.id}><div className="post-copy"><strong>{item.title}</strong><span>{item.body}</span><span>{new Date(item.createdAt).toLocaleString()}</span></div><span className="status">{item.readAt?"Read":"Unread"}</span></div>)}{!notificationItems.length&&<div className="empty">No notifications yet.</div>}</div>}
         {active==="inbox"&&renderInbox()}
         {active==="calendar"&&renderCalendar()}
         {active==="media"&&renderMedia()}
@@ -376,7 +396,7 @@ export default function Home() {
     {composer&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setComposer(false);}}><div className="modal"><div className="modal-top"><div><h2>Create a post</h2><div className="sub">Write content and save it as a draft or schedule it.</div></div><button className="icon-btn" onClick={()=>setComposer(false)}><X size={17}/></button></div>
       <label className="field-label">Social channel</label><select className="field" value={channel} onChange={e=>setChannel(e.target.value)}>{channels.map(c=><option key={c.id}>{c.name}</option>)}</select>
       <label className="field-label">Post content</label><textarea className="field" placeholder="What would you like to share?" value={body} onChange={e=>setBody(e.target.value)}/><div className="char-count">{body.length} characters</div>
-      <label className="field-label">Public media URL (required for Instagram/TikTok/YouTube)</label><input className="field" type="url" value={mediaUrl} onChange={e=>setMediaUrl(e.target.value)} placeholder="https://cdn.example.com/image-or-video.mp4"/><label className="field-label">Campaign (optional)</label><select className="field" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">No campaign</option>{campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
+      <label className="field-label">Public media URLs (one per line or comma-separated; Instagram supports up to 10 images or one Reel video)</label><textarea className="field" rows={3} value={mediaUrl} onChange={e=>setMediaUrl(e.target.value)} placeholder={"https://cdn.example.com/image-1.jpg\\nhttps://cdn.example.com/image-2.jpg"}/><label className="field-label">Campaign (optional)</label><select className="field" value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="">No campaign</option>{campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <label className="field-label">Schedule date and time</label><input className="field" type="datetime-local" min={new Date().toISOString().slice(0,16)} value={scheduledAt} onChange={e=>setScheduledAt(e.target.value)}/>
       <div className="modal-footer"><span className="sub">Scheduled queue · provider support required</span><div style={{display:"flex",gap:8}}><button className="btn" onClick={()=>savePost("Draft")}>Save draft</button><button className="btn primary" onClick={()=>savePost("Scheduled")}><Clock3 size={14}/> Schedule</button></div></div>
     </div></div>}

@@ -76,10 +76,10 @@ The social suite now includes Meta, LinkedIn, TikTok, YouTube and Threads OAuth 
 Run the persistent processes separately:
 
 - `npm run worker` — scheduled publishing.
-- `npm run provider-sync-worker` — Meta/Threads comment and Meta insight collection.
+- `npm run provider-sync-worker` — Meta/Threads comment and Meta insight collection.\n- `npm run provider-parity-worker` — LinkedIn/X inbox ingestion and cross-provider analytics collection.
 - `npm run rss-worker` — RSS polling and draft generation.
 - `npm run evergreen-worker` — recurring evergreen post scheduling.
 
 Configure each provider's OAuth app and exact callback URL from `.env.example`. The OAuth app must have the required scopes and production approval. Run `npx prisma db push` (or a reviewed migration) after deploying the schema changes.
 
-Platform coverage is not identical: Meta/Threads inbox and Meta insights have collectors; LinkedIn/X/TikTok/YouTube analytics and LinkedIn/X comments are not yet ingested. Instagram currently supports image posts; TikTok and YouTube need public HTTPS video URLs. YouTube uploads are private by default in this worker version.
+Run `npm run provider-parity-worker` as a persistent process. The `/api/providers/verify` admin endpoint performs live read checks against each connected account. Provider app review, account eligibility, rate limits, granted scopes and real-account tests remain required before production. YouTube uploads are private by default in this worker version.

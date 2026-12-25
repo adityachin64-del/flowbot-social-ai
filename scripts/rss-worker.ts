@@ -7,7 +7,18 @@ async function pollFeeds(){
   if(feed.automation&&!feed.automation.enabled)continue;
   try{
    const items=await readFeed(feed.url);
+   const config=feed.automation?.config&&typeof feed.automation.config==="object"&&!Array.isArray(feed.automation.config)?feed.automation.config as Record<string,unknown>:{};
+   const include=Array.isArray(config.includeKeywords)?config.includeKeywords.filter((v):v is string=>typeof v==="string").map(v=>v.toLowerCase()):[];
+   const exclude=Array.isArray(config.excludeKeywords)?config.excludeKeywords.filter((v):v is string=>typeof v==="string").map(v=>v.toLowerCase()):[];
+   const domains=Array.isArray(config.allowedDomains)?config.allowedDomains.filter((v):v is string=>typeof v==="string").map(v=>v.toLowerCase()):[];
+   const minLength=typeof config.minSummaryLength==="number"?Math.max(0,Math.min(10000,config.minSummaryLength)):0;
    for(const item of items){
+    const searchable=(item.title+" "+(item.summary??"")).toLowerCase();
+    const host=new URL(item.url).hostname.toLowerCase();
+    if(include.length&&!include.some(word=>searchable.includes(word)))continue;
+    if(exclude.some(word=>searchable.includes(word)))continue;
+    if(domains.length&&!domains.some(domain=>host===domain||host.endsWith("."+domain)))continue;
+    if((item.summary??"").length<minLength)continue;
     const existing=await prisma.rssFeedItem.findUnique({where:{feedId_guid:{feedId:feed.id,guid:item.guid}}});
     if(existing)continue;
     const created=await prisma.rssFeedItem.create({data:{feedId:feed.id,guid:item.guid,title:item.title,url:item.url,summary:item.summary,publishedAt:item.publishedAt}});
