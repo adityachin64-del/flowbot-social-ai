@@ -1,37 +1,58 @@
+
 # Platform suite integration guide
 
-This milestone adds persistent data models and workspace-scoped APIs for approvals, analytics ingestion, social inbox triage, RSS feeds and evergreen/RSS automation configuration.
+This document describes the current implementation honestly: API/worker code is present for several workflows, but external provider approval and real-account tests remain release gates.
 
 ## Approval workflow
-- Editors submit a post to `POST /api/approvals`.
-- Approvers, owners and admins review via `GET /api/approvals?workspaceId=...`.
-- Approve/reject via `PATCH /api/approvals/:approvalId`; threaded internal review notes use `POST /api/approvals/:approvalId/comments`.
-- Approval does not silently publish. An approved post returns to draft and must be scheduled explicitly.
+
+- Editors submit a post to POST /api/approvals.
+- Approvers, owners and admins review via GET /api/approvals?workspaceId=...
+- Approve/reject via PATCH /api/approvals/:approvalId; threaded internal review notes use POST /api/approvals/:approvalId/comments.
+- Approval does not silently publish. An approved post must be scheduled explicitly.
+- Request and decision notifications are stored in the in-app notification centre. Email/push delivery is not implemented.
+
+## Cross-posting
+
+- A post can target multiple connected channels.
+- POST /api/posts accepts targetOverrides: [{ channelId, bodyOverride }] for per-channel copy.
+- PATCH /api/posts/:postId updates existing target overrides. Each override must reference a channel already attached to the post.
+- The worker uses a target's override when present, otherwise the shared post body.
+- Per-platform composer tabs and preview UI remain on the roadmap.
 
 ## Analytics
-- `GET /api/analytics?workspaceId=...` returns normalized snapshots and totals.
-- Provider sync jobs should fetch metrics only with official granted scopes, then ingest through the internal sync service. The sync endpoint is admin-only and intended for trusted server-side provider jobs; do not expose it to browsers in production without an authenticated provider webhook/job identity.
+
+- GET /api/analytics?workspaceId=... returns normalized channel snapshots and totals.
+- provider-sync-worker collects supported Meta comments/insights.
+- provider-parity-worker collects supported X, LinkedIn, TikTok, YouTube and Threads metrics and X/LinkedIn inbox items.
+- Metrics vary by provider scopes and API eligibility. TikTok account video_count is not impressions; video-level insights still require a separate collector.
+- Current analytics are channel/account snapshots, not complete per-post analytics or guaranteed apples-to-apples comparisons.
 
 ## Unified inbox
-- `GET /api/inbox?workspaceId=...` returns normalized comments from connected provider sync.
-- `PATCH /api/inbox/:commentId` supports assignment, internal notes and status triage.
-- Reply publishing must be implemented per-provider and is not claimed by the triage API.
+
+- GET /api/inbox?workspaceId=... returns normalized comments.
+- PATCH /api/inbox/:commentId supports assignment, internal notes and status triage.
+- Reply publishing currently has X and LinkedIn adapters. Other provider replies/moderation actions are not claimed as complete.
 
 ## RSS and evergreen
-- `POST /api/automations` creates RSS or EVERGREEN automation configuration.
-- `POST /api/rss` registers a feed; `GET` lists feeds; `DELETE /api/rss/:feedId` removes one.
-- Use `readFeed` in a persistent worker, deduplicate by feed + item GUID, create a draft first, and respect per-channel media/character rules. Do not publish arbitrary feed HTML.
-- Feed fetching rejects redirects and caps payload size to reduce SSRF and resource risks. Production should additionally enforce outbound network/IP restrictions at the worker host.
+
+- POST /api/automations creates RSS or EVERGREEN automation configuration.
+- POST /api/rss registers a feed; GET lists feeds; DELETE /api/rss/:feedId removes one.
+- RSS worker polls feeds and creates drafts after filters/deduplication; it does not autonomously publish feed items.
+- Evergreen worker schedules recurring posts under configured constraints.
+- Use persistent workers and outbound network controls; never run polling workers as serverless request handlers.
 
 ## Provider readiness
-OAuth and publishing are separate. The current production-tested adapter remains X text publishing. Meta, LinkedIn, TikTok, YouTube and Threads need their own official developer app, approved scopes, provider-specific media pipeline and real-account verification. Configure credentials only after app review and never store tokens in browser storage.
+
+OAuth, publishing, analytics and inbox permissions are separate capabilities. The code has OAuth entry/callback routes for X, Meta, LinkedIn, TikTok, YouTube and Threads, and publishing adapters for selected formats. Each provider still needs approved developer apps/scopes, production credentials and live tests. A successful OAuth callback is not proof that publishing, comments or insights are enabled.
 
 ## Persistent workers
-- `npm run worker`: scheduled publishing worker.
-- `npm run rss-worker`: polls enabled RSS feeds every minute, deduplicates feed GUIDs and creates workspace drafts. It never auto-publishes a feed item.\n- `npm run evergreen-worker`: repeats configured source posts on the configured channel set at the chosen interval (minimum six hours).
-- `npm run provider-sync-worker`: polls Meta and Threads comments and supported Meta insight metrics every 15 minutes. Provider permissions, API version support and app review are required; unsupported metric queries are logged and skipped.
-- Run each process separately under a supervisor (Docker, systemd, Railway, Render worker, etc.). Do not run these as Vercel request handlers.
-- RSS hostnames are DNS-checked against private/reserved addresses and redirects are disabled. Keep outbound network egress controls enabled to mitigate DNS rebinding and infrastructure-specific SSRF risks.
 
-## OAuth callback URLs
-Register exact callback URLs from `META_REDIRECT_URI`, `LINKEDIN_REDIRECT_URI`, `TIKTOK_REDIRECT_URI`, `GOOGLE_REDIRECT_URI` and `THREADS_REDIRECT_URI`. Use HTTPS in production. Credentials and requested scopes must be enabled in each provider developer console.
+Run these as separate supervised services:
+
+- npm run worker: scheduled publishing.
+- npm run provider-sync-worker: Meta/Threads comments and supported Meta insights.
+- npm run provider-parity-worker: X/LinkedIn inbox ingestion and X/LinkedIn/TikTok/YouTube/Threads channel metrics.
+- npm run rss-worker: RSS polling and draft generation.
+- npm run evergreen-worker: recurring evergreen scheduling.
+
+See worker-deployment.md for process and secret requirements.
