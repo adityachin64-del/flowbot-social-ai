@@ -20,13 +20,13 @@ export async function PATCH(request:Request,{params}:{params:Promise<{postId:str
  if(data.status==="SCHEDULED"&&(!date||date<=new Date()))return NextResponse.json({error:"Choose a future schedule time."},{status:400});
  const overrideIds=(data.targetOverrides??[]).map(item=>item.channelId);
  if(new Set(overrideIds).size!==overrideIds.length)return NextResponse.json({error:"Duplicate channel overrides are not allowed."},{status:400});
+ if(overrideIds.length){
+  const targets=await prisma.postTarget.findMany({where:{postId},select:{channelId:true}});
+  const targetIds=new Set(targets.map(item=>item.channelId));
+  if(overrideIds.some(id=>!targetIds.has(id)))return NextResponse.json({error:"Target override references a channel that is not attached to this post."},{status:400});
+ }
  const updated=await prisma.$transaction(async tx=>{
-  if(overrideIds.length){
-   const targets=await tx.postTarget.findMany({where:{postId},select:{channelId:true}});
-   const targetIds=new Set(targets.map(item=>item.channelId));
-   if(overrideIds.some(id=>!targetIds.has(id)))throw new Error("Target override references a channel that is not attached to this post.");
-   for(const item of data.targetOverrides??[])await tx.postTarget.update({where:{postId_channelId:{postId,channelId:item.channelId}},data:{bodyOverride:item.bodyOverride}});
-  }
+  for(const item of data.targetOverrides??[])await tx.postTarget.update({where:{postId_channelId:{postId,channelId:item.channelId}},data:{bodyOverride:item.bodyOverride}});
   const value=await tx.post.update({where:{id:postId},data:{body:data.body,title:data.title,status:data.status,scheduledAt:date},include:{targets:{include:{channel:{select:{id:true,name:true,provider:true}}}}}});
   if(data.status==="SCHEDULED"&&date){
    const existing=await tx.publishJob.findFirst({where:{postId}});
